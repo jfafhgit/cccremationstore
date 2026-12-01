@@ -1,7 +1,7 @@
-@props(['src' => null, 'category' => 'package', 'alt' => ''])
+@props(['src' => null, 'category' => 'package', 'alt' => '', 'fit' => 'cover'])
 
 @if ($src)
-    <img src="{{ $src }}" alt="{{ $alt }}" {{ $attributes->class(['object-cover']) }}>
+    <img src="{{ $src }}" alt="{{ $alt }}" {{ $attributes->class([$fit === 'contain' ? 'bg-white object-contain' : 'object-cover']) }}>
 @else
     <div {{ $attributes->class(['flex items-center justify-center bg-gradient-to-br from-brand-50 to-brand-100/60 text-brand-300']) }} role="img" aria-label="{{ $alt ?: __('No image available') }}">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" class="size-1/2 max-h-16 max-w-16 min-h-8 min-w-8" aria-hidden="true">

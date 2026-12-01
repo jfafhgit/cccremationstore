@@ -1239,7 +1239,7 @@ new class extends Component
                                     'border-2 border-brand-600 bg-brand-50 ring-2 ring-brand-600/30' => $containerId === $product->id,
                                     'border border-zinc-200 hover:border-brand-300' => $containerId !== $product->id,
                                 ])>
-                                    <x-product-image :src="$product->imageUrl()" :alt="$product->name" :category="$product->category->value" class="aspect-square w-full" />
+                                    <x-product-image :src="$product->imageUrl()" :alt="$product->name" :category="$product->category->value" class="aspect-[27/19] w-full" />
                                     @if ($containerId === $product->id)
                                         <span class="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-store px-2 py-0.5 text-xs font-semibold text-store-foreground shadow">
                                             <flux:icon.check class="size-3.5" />{{ __('Selected') }}
@@ -1563,7 +1563,7 @@ new class extends Component
                     <div class="overflow-hidden rounded-xl border border-zinc-200">
                         @if ($product->imageUrl())
                             <button type="button" class="group relative block w-full" x-on:click="zoom = { src: @js($product->imageUrl()), name: @js($product->name) }" aria-label="{{ __('View full size image of :name', ['name' => $product->name]) }}">
-                                <x-product-image :src="$product->imageUrl()" :alt="$product->name" :category="$product->category->value" class="aspect-square w-full" />
+                                <x-product-image :src="$product->imageUrl()" :alt="$product->name" :category="$product->category->value" fit="contain" class="aspect-square w-full" />
                                 <span class="absolute bottom-1 right-1 flex size-6 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow group-hover:bg-white">
                                     <flux:icon.magnifying-glass-plus class="size-4" />
                                 </span>
