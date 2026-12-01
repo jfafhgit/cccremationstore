@@ -569,6 +569,7 @@ new class extends Component
         return $store->products()
             ->active()
             ->ofCategory($category)
+            ->whereKeyNot($this->cart()->hiddenProductIds())
             ->with('variants')
             ->orderedFor($store->productSortMode($category))
             ->get();
@@ -1270,19 +1271,19 @@ new class extends Component
             @if ($this->urns()->isNotEmpty())
                 <div class="mt-8 scroll-mt-6" x-ref="urns">
                     <flux:heading size="lg">{{ __('Urn') }}</flux:heading>
-                    @if ($this->storeModel()->requires_urn || $this->allowanceCents('urn') > 0 || $this->storeModel()->chargesForFamilyProvidedUrn())
-                        <div class="mb-3 space-y-1 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
-                            @if ($this->storeModel()->requires_urn)
-                                <p>{{ __('An urn selection is required to continue.') }}</p>
-                            @endif
-                            @if ($this->allowanceCents('urn') > 0)
-                                <p>{{ __('Your package includes a :amount allowance toward an urn.', ['amount' => '$'.number_format($this->allowanceCents('urn') / 100, 2)]) }}</p>
-                            @endif
-                            @if ($this->storeModel()->chargesForFamilyProvidedUrn())
-                                <p>{{ __('The price of our urns includes the care, processing, and placement of the cremains into the urn.') }}</p>
-                            @endif
-                        </div>
-                    @endif
+                    <div class="mb-3 space-y-1 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
+                        @if ($this->storeModel()->requires_urn)
+                            <p>{{ __('An urn selection is required to continue.') }}</p>
+                        @endif
+                        @if ($this->allowanceCents('urn') > 0)
+                            <p>{{ __('Your package includes a :amount allowance toward an urn.', ['amount' => '$'.number_format($this->allowanceCents('urn') / 100, 2)]) }}</p>
+                        @endif
+                        @if ($this->storeModel()->chargesForFamilyProvidedUrn())
+                            <p>{{ __('The price of our urns includes the care, processing, and placement of the cremains into the urn.') }}</p>
+                        @endif
+                        <p>{{ __('Most urns are available to be engraved.') }}</p>
+                        <p>{{ __('Additional colors and styles are available that are not shown on our website.') }}</p>
+                    </div>
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         @foreach ($this->urns() as $product)
                             <div class="relative" wire:key="urn-{{ $product->id }}">

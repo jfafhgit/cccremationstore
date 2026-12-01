@@ -43,6 +43,29 @@ test('a package saves its included products, allowances, and hide setting', func
         ->and($package->hide_options_below_allowance)->toBeTrue();
 });
 
+test('a package saves the products it hides, limited to this store\'s non-package products', function () {
+    $urn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create();
+    $otherPackage = Product::factory()->for($this->store)->create();
+    $otherStoresUrn = Product::factory()->category(ProductCategory::Urn)->create();
+
+    Livewire::test('pages::admin.stores.products', ['store' => $this->store])
+        ->call('editProduct', $this->package->id)
+        ->set('formHiddenProducts', [
+            $urn->id => true,
+            $this->keepsake->id => false,
+            $otherPackage->id => true,
+            $otherStoresUrn->id => true,
+        ])
+        ->call('saveProduct')
+        ->assertHasNoErrors();
+
+    expect($this->package->fresh()->hiddenProducts->pluck('id')->all())->toBe([$urn->id]);
+
+    Livewire::test('pages::admin.stores.products', ['store' => $this->store])
+        ->call('editProduct', $this->package->id)
+        ->assertSet('formHiddenProducts', [$urn->id => true]);
+});
+
 test('editing a package loads its current inclusions', function () {
     $this->package->includedProducts()->attach($this->certificates->id, ['included_quantity' => 3]);
 

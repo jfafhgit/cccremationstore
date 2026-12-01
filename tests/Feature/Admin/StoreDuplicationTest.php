@@ -107,6 +107,19 @@ test('duplicated packages include the copies of their included products', functi
         ->toBe([$copiedCertificates->id => 2]);
 });
 
+test('duplicated packages hide the copies of their hidden products', function () {
+    $package = Product::factory()->for($this->source)->create(['name' => 'Premium']);
+    $urn = Product::factory()->for($this->source)->category(ProductCategory::Urn)->create(['name' => 'Brass urn']);
+    $package->hiddenProducts()->attach($urn->id);
+
+    $duplicate = duplicateThroughAdmin($this->source);
+
+    $copiedPackage = $duplicate->products()->where('name', 'Premium')->sole();
+    $copiedUrn = $duplicate->products()->where('name', 'Brass urn')->sole();
+
+    expect($copiedPackage->hiddenProducts->pluck('id')->all())->toBe([$copiedUrn->id]);
+});
+
 test('duplicating a store copies its cities and each package\'s city prices', function () {
     $this->source->update(['location_pricing_enabled' => true]);
     $location = StoreLocation::factory()->for($this->source)->create(['state' => UsState::IL, 'city' => 'Springfield']);

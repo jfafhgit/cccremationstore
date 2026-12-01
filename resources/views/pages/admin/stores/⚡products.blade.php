@@ -61,6 +61,14 @@ new class extends Component
      */
     public array $formIncludedProducts = [];
 
+    /**
+     * Products a package keeps off the storefront while it's selected, as
+     * product ID => checked.
+     *
+     * @var array<int, bool>
+     */
+    public array $formHiddenProducts = [];
+
     /** A package's allowance toward the customer's container (blank = none). */
     public string $formContainerAllowance = '';
 
@@ -225,7 +233,7 @@ new class extends Component
 
     public function newProduct(?string $category = null): void
     {
-        $this->reset(['editingProductId', 'formName', 'formSectionHeading', 'formDescription', 'formIncludedItems', 'formPrice', 'formTaxableAmount', 'formPerUnitPrice', 'formPerUnitLabel', 'formImage', 'existingImagePath', 'newVariantName', 'newVariantPrice', 'newVariantDescription', 'newVariantIsDefault', 'editingVariantId', 'formIncludedProducts', 'formContainerAllowance', 'formUrnAllowance', 'formHideOptionsBelowAllowance', 'formKeepsakeAllowance', 'formLocationPrices']);
+        $this->reset(['editingProductId', 'formName', 'formSectionHeading', 'formDescription', 'formIncludedItems', 'formPrice', 'formTaxableAmount', 'formPerUnitPrice', 'formPerUnitLabel', 'formImage', 'existingImagePath', 'newVariantName', 'newVariantPrice', 'newVariantDescription', 'newVariantIsDefault', 'editingVariantId', 'formIncludedProducts', 'formHiddenProducts', 'formContainerAllowance', 'formUrnAllowance', 'formHideOptionsBelowAllowance', 'formKeepsakeAllowance', 'formLocationPrices']);
         $this->formCategory = $category ?? ProductCategory::Package->value;
         $this->formIsTaxable = true;
         $this->formIsRequired = false;
@@ -268,7 +276,10 @@ new class extends Component
                     : null,
             ]])
             ->all();
-        $this->formContainerAllowance = $product->container_allowance_cents !== null ? number_format($product->container_allowance_cents / 100, 2, '.', '') : '';
+        $this->formHiddenProducts = $product->hiddenProducts
+            ->mapWithKeys(fn (Product $hidden) => [$hidden->id => true])
+            ->all();
+        $this->formContainerAllowance =$product->container_allowance_cents !== null ? number_format($product->container_allowance_cents / 100, 2, '.', '') : '';
         $this->formUrnAllowance = $product->urn_allowance_cents !== null ? number_format($product->urn_allowance_cents / 100, 2, '.', '') : '';
         $this->formHideOptionsBelowAllowance = $product->hide_options_below_allowance;
         $this->formKeepsakeAllowance = $product->keepsake_allowance_cents !== null ? number_format($product->keepsake_allowance_cents / 100, 2, '.', '') : '';
@@ -398,6 +409,7 @@ new class extends Component
         }
 
         $product->includedProducts()->sync($isPackage ? $this->includedProductsToSync() : []);
+        $product->hiddenProducts()->sync($isPackage ? $this->hiddenProductsToSync() : []);
 
         // Only sync city prices when the form showed them, so saving while
         // location pricing is off keeps them for when it's turned back on.
@@ -455,6 +467,38 @@ new class extends Component
             ->orderBy('category')
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * The products a package can hide from the storefront: everything the
+     * family could otherwise pick, other than packages and the family
+     * provided options, which are managed in the store's settings.
+     *
+     * @return Collection<int, Product>
+     */
+    public function hideableProducts(): Collection
+    {
+        return $this->currentStore->products()
+            ->where('is_family_provided', false)
+            ->whereNotIn('category', [ProductCategory::Package->value, ProductCategory::KeepsakeAllowance->value])
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * The checked hidden products' IDs, limited to this store's hideable products.
+     *
+     * @return array<int, int>
+     */
+    private function hiddenProductsToSync(): array
+    {
+        $hideableIds = $this->hideableProducts()->pluck('id');
+
+        return collect($this->formHiddenProducts)
+            ->filter(fn (bool $isHidden, int $productId) => $isHidden && $hideableIds->contains($productId))
+            ->keys()
+            ->all();
     }
 
     /**
@@ -868,6 +912,16 @@ new class extends Component
                         <flux:error name="formIncludedProducts.{{ $includable->id }}.variant_id" />
                     @empty
                         <p class="text-xs text-zinc-400">{{ __('Add add-ons, services, or keepsakes first to include them here.') }}</p>
+                    @endforelse
+                </div>
+
+                <div class="space-y-2 border-t border-zinc-100 pt-4 dark:border-zinc-700">
+                    <flux:heading size="sm" class="text-zinc-500">{{ __('Hidden with this package') }}</flux:heading>
+                    <p class="text-xs text-zinc-500">{{ __('Checked items are not offered to families who choose this package.') }}</p>
+                    @forelse ($this->hideableProducts() as $hideable)
+                        <flux:checkbox wire:key="hideable-{{ $hideable->id }}" wire:model="formHiddenProducts.{{ $hideable->id }}" :label="$hideable->name.' ('.$hideable->category->label().')'" />
+                    @empty
+                        <p class="text-xs text-zinc-400">{{ __('Add other products first to hide them here.') }}</p>
                     @endforelse
                 </div>
             @endif

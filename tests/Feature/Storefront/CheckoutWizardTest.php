@@ -715,6 +715,31 @@ test('a charged family provided urn shows its price and the urn disclosure, and 
         ->and($order->subtotal_cents)->toBe($this->package->price_cents + 12500);
 });
 
+test('products a package hides are not offered while it is selected', function () {
+    $hiddenUrn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Hidden Urn']);
+    $shownUrn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Shown Urn']);
+    $hiddenAddon = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Hidden Service', 'is_required' => true]);
+    $otherPackage = Product::factory()->for($this->store)->category(ProductCategory::Package)->create();
+    $this->package->hiddenProducts()->attach([$hiddenUrn->id, $hiddenAddon->id, $this->keepsake->id]);
+
+    $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+        ->call('selectTiming', 'immediate')
+        ->call('selectPackage', $this->package->id)
+        ->call('goToContainers')
+        ->call('selectUrn', $hiddenUrn->id)
+        ->assertSet('urnId', null)
+        ->call('goToAddons');
+
+    expect($component->instance()->urns()->pluck('id')->all())->toBe([$shownUrn->id])
+        ->and($component->instance()->extras())->toBeEmpty()
+        ->and($component->instance()->keepsakes())->toBeEmpty()
+        ->and((new Cart($this->store))->allLines()->pluck('product_id'))->not->toContain($hiddenAddon->id);
+
+    $component->call('selectPackage', $otherPackage->id);
+
+    expect($component->instance()->urns()->pluck('id')->all())->toBe([$hiddenUrn->id, $shownUrn->id]);
+});
+
 test('the urn disclosure is not shown when the family provided urn is free', function () {
     $this->store->update(['offers_family_provided_urn' => true]);
     $this->store->syncFamilyProvidedProducts();
@@ -724,6 +749,8 @@ test('the urn disclosure is not shown when the family provided urn is free', fun
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSee('Family Provided Urn')
+        ->assertSee('Most urns are available to be engraved.')
+        ->assertSee('Additional colors and styles are available that are not shown on our website.')
         ->assertDontSee('The price of our urns includes');
 });
 

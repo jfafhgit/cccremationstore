@@ -162,7 +162,13 @@ class StoreDuplicator
      */
     private function copyPackageInclusions(Store $source, array $copiedProductIds): void
     {
-        $source->products()->with('includedProducts.variants')->each(function (Product $package) use ($copiedProductIds): void {
+        $source->products()->with(['includedProducts.variants', 'hiddenProducts'])->each(function (Product $package) use ($copiedProductIds): void {
+            if ($package->hiddenProducts->isNotEmpty()) {
+                Product::find($copiedProductIds[$package->id])->hiddenProducts()->sync(
+                    $package->hiddenProducts->map(fn (Product $hidden) => $copiedProductIds[$hidden->id])->all(),
+                );
+            }
+
             if ($package->includedProducts->isEmpty()) {
                 return;
             }

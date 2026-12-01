@@ -52,6 +52,9 @@ class Cart
     /** @var array<string, mixed> */
     private array $state;
 
+    /** @var array<int, array<int, int>> hidden product IDs, keyed by package ID */
+    private array $hiddenProductIdsByPackage = [];
+
     public function __construct(private readonly Store $store)
     {
         // Merged over the empty state so a session cart saved before a slot existed still has its key.
@@ -383,6 +386,27 @@ class Cart
     }
 
     /**
+     * The products the selected package keeps off the storefront.
+     *
+     * @return array<int, int>
+     */
+    public function hiddenProductIds(): array
+    {
+        $packageId = $this->state['package']['product_id'] ?? null;
+
+        if ($packageId === null) {
+            return [];
+        }
+
+        return $this->hiddenProductIdsByPackage[$packageId] ??= Product::query()
+            ->whereKey($packageId)
+            ->first()
+            ?->hiddenProducts()
+            ->pluck('products.id')
+            ->all() ?? [];
+    }
+
+    /**
      * Swap the previous package's included items for the newly selected
      * package's. Included items are cart lines whose first included_quantity
      * units are free; the customer can still add more at the regular price.
@@ -600,6 +624,7 @@ class Cart
     public function unansweredOptions(): Collection
     {
         return $this->store->products()->active()->ofCategory(ProductCategory::Choice)->has('variants')->with('variants')
+            ->whereKeyNot($this->hiddenProductIds())
             ->orderBy('sort_order')->get()
             ->reject(fn (Product $product) => $this->selectedVariantId($product->id) !== null
                 || (! $product->is_required && $this->hasDeclinedOption($product->id)))
@@ -836,6 +861,7 @@ class Cart
     public function ensureRequiredLines(): void
     {
         $query = $this->store->products()->active()->where('is_required', true)
+            ->whereKeyNot($this->hiddenProductIds())
             ->whereNotIn('category', [
                 ProductCategory::Package->value,
                 ProductCategory::Container->value,

@@ -128,6 +128,18 @@ class Product extends Model
     }
 
     /**
+     * For a package: the products the storefront doesn't offer while this
+     * package is selected.
+     *
+     * @return BelongsToMany<Product, $this>
+     */
+    public function hiddenProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'package_hidden_products', 'package_id', 'product_id')
+            ->withTimestamps();
+    }
+
+    /**
      * For a package: everything it includes, the typed-in items alongside
      * the active products it covers (with their quantity when more than
      * one, or the option included for a choose-one item), in alphabetical order.
