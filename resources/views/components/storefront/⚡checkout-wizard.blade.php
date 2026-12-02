@@ -18,6 +18,9 @@ use Stripe\Exception\ApiErrorException;
 
 new class extends Component
 {
+    /** How many urns each "Show more urns" click reveals. */
+    public const URNS_PER_PAGE = 6;
+
     /** Which "chrome" this wizard is rendered inside: full page or embed. */
     public string $context = 'page';
 
@@ -223,6 +226,21 @@ new class extends Component
     public function urns(): Collection
     {
         return $this->slotOptions(ProductCategory::Urn, 'urn');
+    }
+
+    /**
+     * How many urns show at first, in pages of URNS_PER_PAGE, widened so the
+     * selected urn is never hidden behind "Show more".
+     */
+    public function initialUrnsShown(): int
+    {
+        $selectedPosition = $this->urnId ? $this->urns()->values()->search(fn (Product $product): bool => $product->id === $this->urnId) : false;
+
+        if ($selectedPosition === false) {
+            return self::URNS_PER_PAGE;
+        }
+
+        return (int) ceil(($selectedPosition + 1) / self::URNS_PER_PAGE) * self::URNS_PER_PAGE;
     }
 
     /**
@@ -1284,9 +1302,10 @@ new class extends Component
                         <p>{{ __('Most urns are available to be engraved.') }}</p>
                         <p>{{ __('Additional colors and styles are available that are not shown on our website.') }}</p>
                     </div>
+                    <div x-data="{ urnsShown: {{ $this->initialUrnsShown() }}, urnsTotal: {{ $this->urns()->count() }} }">
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        @foreach ($this->urns() as $product)
-                            <div class="relative" wire:key="urn-{{ $product->id }}">
+                        @foreach ($this->urns()->values() as $index => $product)
+                            <div class="relative" wire:key="urn-{{ $product->id }}" x-show="{{ $index }} < urnsShown">
                                 <button type="button" x-on:click="$wire.selectUrn({{ $product->id }}).then(() => scrollToSection($refs.urnVaults, 'urn'))" @class([
                                     'block h-full w-full overflow-hidden rounded-xl border text-left transition',
                                     'border-2 border-brand-600 bg-brand-50 ring-2 ring-brand-600/30' => $urnId === $product->id,
@@ -1313,6 +1332,12 @@ new class extends Component
                                 @endif
                             </div>
                         @endforeach
+                    </div>
+                    <div class="mt-4 flex justify-center" x-show="urnsShown < urnsTotal">
+                        <flux:button type="button" variant="outline" size="sm" icon:trailing="chevron-down" x-on:click="urnsShown += {{ $this::URNS_PER_PAGE }}">
+                            {{ __('Show more urns') }}
+                        </flux:button>
+                    </div>
                     </div>
                     @if ($urnId && ! $this->storeModel()->requires_urn)
                         <button type="button" wire:click="clearUrn" class="mt-2 text-xs text-zinc-400 underline hover:text-red-600">{{ __('Clear selection') }}</button>

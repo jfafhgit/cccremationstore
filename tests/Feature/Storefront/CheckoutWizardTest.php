@@ -485,6 +485,20 @@ test('the timing answer is only recorded and offers the same products either way
         ->and($component->instance()->packages()->pluck('id')->all())->toBe([$this->package->id]);
 })->with(['immediate', 'imminent']);
 
+test('urns start six at a time, widened by pages so the selected urn is never hidden', function () {
+    Product::factory()->for($this->store)->category(ProductCategory::Urn)->count(14)->create();
+
+    $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+        ->call('selectTiming', 'immediate')
+        ->call('selectPackage', $this->package->id);
+
+    expect($component->instance()->initialUrnsShown())->toBe(6);
+
+    $component->call('selectUrn', $component->instance()->urns()->values()[7]->id);
+
+    expect($component->instance()->initialUrnsShown())->toBe(12);
+});
+
 test('the urn vault section only appears when the store offers urn vaults', function () {
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
         ->call('selectTiming', 'immediate')
