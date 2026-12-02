@@ -1305,7 +1305,11 @@ new class extends Component
                     <div x-data="{ urnsShown: {{ $this->initialUrnsShown() }}, urnsTotal: {{ $this->urns()->count() }} }">
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         @foreach ($this->urns()->values() as $index => $product)
-                            <div class="relative" wire:key="urn-{{ $product->id }}" x-show="{{ $index }} < urnsShown">
+                            <div class="relative" wire:key="urn-{{ $product->id }}" x-show="{{ $index }} < urnsShown"
+                                x-transition:enter="transition duration-300 ease-out"
+                                x-transition:enter-start="translate-y-2 opacity-0"
+                                x-transition:enter-end="translate-y-0 opacity-100"
+                                style="transition-delay: {{ ($index % $this::URNS_PER_PAGE) * 50 }}ms">
                                 <button type="button" x-on:click="$wire.selectUrn({{ $product->id }}).then(() => scrollToSection($refs.urnVaults, 'urn'))" @class([
                                     'block h-full w-full overflow-hidden rounded-xl border text-left transition',
                                     'border-2 border-brand-600 bg-brand-50 ring-2 ring-brand-600/30' => $urnId === $product->id,
@@ -1333,9 +1337,12 @@ new class extends Component
                             </div>
                         @endforeach
                     </div>
-                    <div class="mt-4 flex justify-center" x-show="urnsShown < urnsTotal">
+                    <div class="mt-4 flex flex-wrap items-center justify-center gap-2" x-show="urnsShown < urnsTotal">
                         <flux:button type="button" variant="outline" size="sm" icon:trailing="chevron-down" x-on:click="urnsShown += {{ $this::URNS_PER_PAGE }}">
                             {{ __('Show more urns') }}
+                        </flux:button>
+                        <flux:button type="button" variant="ghost" size="sm" x-show="urnsTotal - urnsShown > {{ $this::URNS_PER_PAGE }}" x-on:click="urnsShown = urnsTotal">
+                            {{ __('Show all :count urns', ['count' => $this->urns()->count()]) }}
                         </flux:button>
                     </div>
                     </div>
