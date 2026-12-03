@@ -52,7 +52,6 @@ test('the wizard walks through every step in order', function () {
 
     expect($component->get('step'))->toBe('timing');
 
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $this->package->id);
 
     // The timing step's "Continue" must land on containers, not skip
@@ -74,7 +73,6 @@ test('the wizard walks through every step in order', function () {
 test('a package must be selected before continuing past the container step', function () {
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
 
-    $component->call('selectTiming', 'immediate');
     $component->call('goToContainers');
     $component->call('goToAddons');
 
@@ -86,7 +84,6 @@ test('submitting details creates an order with the cart contents', function () {
     config(['services.stripe.secret' => null]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $this->package->id);
     $component->call('goToContainers');
     $component->call('goToAddons');
@@ -113,7 +110,6 @@ test('a failed payment attempt shows a friendly error and keeps the order for re
     config(['services.stripe.secret' => null]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $this->package->id);
     $component->call('goToContainers');
     $component->call('goToAddons');
@@ -138,7 +134,6 @@ test('a store with no Stripe account shows a friendly message instead of attempt
     $package = Product::factory()->for($unconnectedStore)->category(ProductCategory::Package)->create();
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $package->id);
     $component->call('goToContainers');
     $component->call('goToAddons');
@@ -165,8 +160,6 @@ test('an a la carte store applies its base package automatically', function () {
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
 
-    $component->call('selectTiming', 'immediate');
-
     expect($component->get('packageId'))->toBe($this->package->id);
 
     $component->call('goToContainers')->call('goToAddons')->call('goToKeepsakes')->call('goToDetails');
@@ -181,7 +174,7 @@ test('an a la carte store cannot switch to another package', function () {
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
 
-    $component->call('selectTiming', 'immediate')->call('selectPackage', $other->id);
+    $component->call('selectPackage', $other->id);
 
     expect($component->get('packageId'))->toBe($this->package->id);
 });
@@ -191,7 +184,7 @@ test('a packages store lets the customer choose any package', function () {
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
 
-    $component->call('selectTiming', 'immediate')->call('selectPackage', $other->id);
+    $component->call('selectPackage', $other->id);
 
     expect($component->get('packageId'))->toBe($other->id);
 });
@@ -201,7 +194,6 @@ test('a required container must be selected before continuing past the container
     Product::factory()->for($this->store)->category(ProductCategory::Container)->create();
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $this->package->id);
     $component->call('goToContainers');
     $component->call('goToAddons');
@@ -215,7 +207,6 @@ test('selecting a required container allows the wizard to proceed', function () 
     $container = Product::factory()->for($this->store)->category(ProductCategory::Container)->create();
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $this->package->id);
     $component->call('goToContainers');
     $component->call('selectContainer', $container->id);
@@ -229,7 +220,6 @@ test('a required container that the store does not sell does not block the wizar
     $this->store->update(['requires_container' => true]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $this->package->id);
     $component->call('goToContainers');
     $component->call('goToAddons');
@@ -242,7 +232,6 @@ test('removing the package from the cart drawer clears the cart and returns to t
     $container = Product::factory()->for($this->store)->category(ProductCategory::Container)->create();
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('selectContainer', $container->id)
@@ -253,15 +242,13 @@ test('removing the package from the cart drawer clears the cart and returns to t
         ->assertRedirect(route('storefront.start', ['store' => $this->store->slug]));
 
     $cart = new Cart($this->store);
-    expect($cart->isEmpty())->toBeTrue()
-        ->and($cart->timing())->toBeNull();
+    expect($cart->isEmpty())->toBeTrue();
 });
 
 test('the addons step and the keepsakes step show only their own products', function () {
     $addon = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Certified copies']);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $this->package->id);
     $component->call('goToContainers');
     $component->call('goToAddons');
@@ -277,7 +264,6 @@ test('included items are listed on the package card', function () {
     $this->package->update(['included_items' => ['Basic container', 'Cremation permit']]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertSeeInOrder(['Basic container', 'Cremation permit']);
 });
 
@@ -292,7 +278,6 @@ test('the storefront header shows the store logo when one is uploaded', function
 
 test('the chosen package is marked selected in a packages store', function () {
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertDontSee('Selected')
         ->call('selectPackage', $this->package->id)
         ->assertSee('Selected');
@@ -302,7 +287,6 @@ test('an a la carte store does not mark its base package as selected', function 
     $this->store->update(['checkout_path' => StorePath::ALaCarte]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertSet('packageId', $this->package->id)
         ->assertDontSee('Selected');
 });
@@ -311,7 +295,6 @@ test('clicking an add-on card selects it and clicking again deselects it', funct
     $addon = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['price_cents' => 2500]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id);
 
     $component->call('toggleExtra', $addon->id);
@@ -325,7 +308,6 @@ test('required add-ons cannot be deselected', function () {
     $addon = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['is_required' => true]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('goToAddons')
@@ -339,7 +321,6 @@ test('only add-ons that allow multiple quantity show a quantity selector', funct
     $multiple = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Flag case', 'allow_multiple_quantity' => true]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('toggleExtra', $single->id)
         ->call('toggleExtra', $multiple->id)
@@ -356,7 +337,6 @@ test('an add-on with a quantity selector shows its live total', function () {
     ]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('goToAddons')
@@ -432,6 +412,70 @@ describe('a pre-need store', function () {
             ->relationship_to_deceased->toBe('Adult child');
     });
 
+    test('away from home protection comes last, under its own heading', function () {
+        $this->store->update(['offers_away_from_home_protection' => true, 'away_from_home_protection_price_cents' => 39500]);
+        $this->store->syncAwayFromHomeProtectionProduct();
+        Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Obituary notice', 'section_heading' => 'Cash Advances']);
+        Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Memorial service']);
+
+        $sections = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+            ->call('selectPackage', $this->package->id)
+            ->instance()->extraSections();
+
+        expect($sections->pluck('heading')->all())->toBe([null, 'Cash Advances', 'Travel Protection'])
+            ->and($sections->last()['products']->pluck('name')->all())->toBe(['Away from Home Protection']);
+    });
+
+    test('preselected away from home protection joins the cart only at the add-ons step, and removing it sticks', function () {
+        $this->store->update([
+            'offers_away_from_home_protection' => true,
+            'away_from_home_protection_price_cents' => 39500,
+            'preselect_away_from_home_protection' => true,
+        ]);
+        $this->store->syncAwayFromHomeProtectionProduct();
+        $protection = $this->store->products()->where('is_away_from_home_protection', true)->sole();
+        $protectionKey = $protection->id.'-0';
+
+        $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+            ->call('selectPackage', $this->package->id)
+            ->call('goToContainers');
+
+        expect((new Cart($this->store))->allLines()->has($protectionKey))->toBeFalse();
+
+        $component->call('goToAddons');
+
+        expect((new Cart($this->store))->allLines()->has($protectionKey))->toBeTrue();
+
+        $component->call('toggleExtra', $protection->id)
+            ->call('backTo', 'containers')
+            ->call('goToAddons');
+
+        expect((new Cart($this->store))->allLines()->has($protectionKey))->toBeFalse();
+    });
+
+    test('offers away from home protection as an add-on, charged on the order', function () {
+        $this->store->update(['offers_away_from_home_protection' => true, 'away_from_home_protection_price_cents' => 39500]);
+        $this->store->syncAwayFromHomeProtectionProduct();
+        $protection = $this->store->products()->where('is_away_from_home_protection', true)->sole();
+
+        $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+            ->call('selectPackage', $this->package->id)
+            ->call('goToContainers')
+            ->call('goToAddons')
+            ->assertSee('Away from Home Protection')
+            ->assertSee('$395.00')
+            ->call('toggleExtra', $protection->id)
+            ->call('goToKeepsakes')
+            ->call('goToDetails')
+            ->set('arrangementFor', 'someone_else');
+        fillMinimalDetails($component);
+        $component->call('submitDetails');
+
+        expect(Order::where('store_id', $this->store->id)->first()->items->firstWhere('product_id', $protection->id))
+            ->name_snapshot->toBe('Away from Home Protection')
+            ->unit_price_cents->toBe(39500);
+    });
+
     test('asks who the arrangement is for', function () {
         $component = preNeedDetailsStep($this->package);
         fillMinimalDetails($component);
@@ -467,29 +511,39 @@ describe('a pre-need store', function () {
     });
 });
 
-test('an at-need store cannot be ordered from as pre-need', function () {
-    Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'pre_need')
-        ->assertSet('timing', null);
+test('an at-need store never offers away from home protection', function () {
+    $this->store->update(['offers_away_from_home_protection' => true, 'away_from_home_protection_price_cents' => 39500]);
+    $this->store->syncAwayFromHomeProtectionProduct();
 
-    expect((new Cart($this->store))->timing())->toBeNull();
+    Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+        ->call('selectPackage', $this->package->id)
+        ->call('goToContainers')
+        ->call('goToAddons')
+        ->assertDontSee('Away from Home Protection');
 });
 
-test('the timing answer is only recorded and offers the same products either way', function (string $timing) {
-    $urn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create();
+test('an at-need store skips the timing question and orders as immediate', function () {
+    config(['services.stripe.secret' => null]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', $timing);
+        ->assertDontSee(OrderTiming::Immediate->label())
+        ->assertDontSee(OrderTiming::Imminent->label())
+        ->call('selectPackage', $this->package->id)
+        ->call('goToContainers')
+        ->call('goToAddons')
+        ->call('goToKeepsakes')
+        ->call('goToDetails');
+    fillMinimalDetails($component);
+    $component->call('submitDetails');
 
-    expect($component->instance()->urns()->pluck('id')->all())->toBe([$urn->id])
-        ->and($component->instance()->packages()->pluck('id')->all())->toBe([$this->package->id]);
-})->with(['immediate', 'imminent']);
+    expect(Order::where('store_id', $this->store->id)->first())
+        ->timing->toBe(OrderTiming::Immediate);
+});
 
 test('urns start six at a time, widened by pages so the selected urn is never hidden', function () {
     Product::factory()->for($this->store)->category(ProductCategory::Urn)->count(14)->create();
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id);
 
     expect($component->instance()->initialUrnsShown())->toBe(6);
@@ -501,7 +555,6 @@ test('urns start six at a time, widened by pages so the selected urn is never hi
 
 test('the urn vault section only appears when the store offers urn vaults', function () {
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers');
 
@@ -520,7 +573,6 @@ test('choosing an urn vault adds it to the cart in place of any earlier choice',
     $vault = Product::factory()->for($this->store)->category(ProductCategory::UrnVault)->create(['price_cents' => 45000]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('selectUrnVault', $vault->id)
@@ -537,7 +589,6 @@ test('a required urn vault must be selected before continuing past the container
     $vault = Product::factory()->for($this->store)->category(ProductCategory::UrnVault)->create();
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('goToAddons');
@@ -604,7 +655,6 @@ test('the first item in each category the store pre-selects is chosen, whatever 
     Product::factory()->for($this->store)->category(ProductCategory::UrnVault)->create(['price_cents' => 45000, 'sort_order' => 2]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSet('containerId', $firstContainer->id)
@@ -619,7 +669,6 @@ test('only the categories the store pre-selects are chosen for the family', func
     $vault = Product::factory()->for($this->store)->category(ProductCategory::UrnVault)->create();
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSet('containerId', null)
@@ -633,7 +682,6 @@ test('a choice the family already made stands over the pre-selection', function 
     $vault = Product::factory()->for($this->store)->category(ProductCategory::UrnVault)->create(['sort_order' => 2]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('selectUrnVault', $vault->id)
@@ -644,7 +692,6 @@ test('a choice the family already made stands over the pre-selection', function 
 
 test('the step bar links back to completed steps but never forward', function () {
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('goToAddons')
@@ -665,7 +712,6 @@ test('add-ons are grouped under their section headings, with unheaded items firs
     Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Witness cremation']);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('goToAddons')
@@ -683,7 +729,6 @@ test('the family provided urn is always the last option, can be chosen, and is n
     $urn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['price_cents' => 15000]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSet('urnId', $urn->id)
@@ -704,7 +749,6 @@ test('a charged family provided urn shows its price and the urn disclosure, and 
     $familyUrn = $this->store->products()->where('is_family_provided', true)->sole();
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSeeInOrder([
@@ -737,7 +781,6 @@ test('products a package hides are not offered while it is selected', function (
     $this->package->hiddenProducts()->attach([$hiddenUrn->id, $hiddenAddon->id, $this->keepsake->id]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->call('selectUrn', $hiddenUrn->id)
@@ -759,7 +802,6 @@ test('the urn disclosure is not shown when the family provided urn is free', fun
     $this->store->syncFamilyProvidedProducts();
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSee('Family Provided Urn')
@@ -780,7 +822,6 @@ test('switching to a package with an urn allowance clears the urn and never offe
     ]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('selectUrn', $cheapUrn->id)
         ->call('selectPackage', $premium->id)
@@ -795,7 +836,6 @@ test('urns show what they cost on top of the package urn allowance', function ()
     $this->package->update(['urn_allowance_cents' => 20000]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSeeInOrder(['Covered urn', 'Included', 'Upgrade urn', '+ $150.00'])
@@ -814,7 +854,6 @@ test('the family provided urn is not offered when the package has an urn allowan
     $premium = Product::factory()->for($this->store)->category(ProductCategory::Package)->create(['urn_allowance_cents' => 20000]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->package->id)
         ->call('selectUrn', $familyUrn->id)
         ->call('selectPackage', $premium->id)

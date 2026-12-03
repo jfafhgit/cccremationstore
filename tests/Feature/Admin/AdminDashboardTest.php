@@ -537,6 +537,57 @@ test('an admin can charge for the family provided urn', function () {
         ->and($urn->fresh()->description)->not->toContain('The charge is for');
 });
 
+test('a pre-need store can offer away from home protection at a set price', function () {
+    $store = Store::factory()->create(['sale_type' => 'pre_need']);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->set('offersAwayFromHomeProtection', true)
+        ->set('awayFromHomeProtectionPrice', '395.00')
+        ->set('preselectAwayFromHomeProtection', true)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($store->fresh()->preselect_away_from_home_protection)->toBeTrue();
+
+    $protection = $store->products()->where('is_away_from_home_protection', true)->sole();
+
+    expect($protection->category)->toBe(ProductCategory::Addon)
+        ->and($protection->name)->toBe('Away from Home Protection')
+        ->and($protection->price_cents)->toBe(39500)
+        ->and($protection->is_taxable)->toBeFalse()
+        ->and($protection->is_active)->toBeTrue();
+
+    $productsPage = Livewire::test('pages::admin.stores.products', ['store' => $store]);
+    expect($productsPage->instance()->products()[ProductCategory::Addon->value])->toBeEmpty();
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->assertSet('awayFromHomeProtectionPrice', '395.00')
+        ->set('offersAwayFromHomeProtection', false)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($protection->fresh()->is_active)->toBeFalse();
+});
+
+test('away from home protection is only offered by pre-need stores', function () {
+    $store = Store::factory()->create(['sale_type' => 'pre_need']);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->assertSee('Offer Away from Home Protection')
+        ->set('offersAwayFromHomeProtection', true)
+        ->set('awayFromHomeProtectionPrice', '')
+        ->call('save')
+        ->assertHasErrors(['awayFromHomeProtectionPrice' => 'required'])
+        ->set('awayFromHomeProtectionPrice', '395.00')
+        ->call('save')
+        ->set('saleType', 'at_need')
+        ->assertDontSee('Offer Away from Home Protection')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($store->products()->where('is_away_from_home_protection', true)->sole()->is_active)->toBeFalse();
+});
+
 test('charging for the family provided urn needs a price', function () {
     $store = Store::factory()->create();
 

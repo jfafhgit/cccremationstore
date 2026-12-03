@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\StoreSaleType;
 use App\Enums\StoreStatus;
 use App\Models\Store;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -56,6 +57,15 @@ class StoreFactory extends Factory
             'offers_family_provided_urn' => true,
             'charges_for_family_provided_urn' => true,
             'family_provided_urn_price_cents' => $priceCents,
+        ]);
+    }
+
+    public function offersAwayFromHomeProtection(int $priceCents = 39500): static
+    {
+        return $this->state([
+            'sale_type' => StoreSaleType::PreNeed,
+            'offers_away_from_home_protection' => true,
+            'away_from_home_protection_price_cents' => $priceCents,
         ]);
     }
 

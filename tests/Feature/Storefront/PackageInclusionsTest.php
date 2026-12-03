@@ -242,7 +242,6 @@ test('an urn the allowance fully covers is not pre-selected unless the store pre
     Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['price_cents' => 20000]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->premium->id)
         ->call('goToContainers')
         ->assertSet('urnId', null);
@@ -254,7 +253,6 @@ test('a package can hide urns priced below its allowance', function () {
     $coveredUrn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['price_cents' => 20000]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->premium->id);
 
     expect($component->instance()->urns()->pluck('id')->all())->toBe([$coveredUrn->id]);
@@ -268,19 +266,17 @@ test('every urn is shown when the allowance would hide them all', function () {
     Product::factory()->for($this->store)->category(ProductCategory::Urn)->count(2)->sequence(['slug' => 'urn-a'], ['slug' => 'urn-b'])->create(['price_cents' => 5000]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->premium->id);
 
     expect($component->instance()->urns())->toHaveCount(2);
 });
 
-test('switching to a different package starts the cart over, keeping the timing', function () {
+test('switching to a different package starts the cart over', function () {
     $urn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['price_cents' => 5000]);
     $flowers = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Flower arrangement']);
     $flowersKey = $flowers->id.'-0';
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->basic->id)
         ->call('selectUrn', $urn->id)
         ->call('toggleExtra', $flowers->id)
@@ -291,8 +287,7 @@ test('switching to a different package starts the cart over, keeping the timing'
     expect((new Cart($this->store))->allLines()->has($flowersKey))->toBeTrue();
 
     $component->call('selectPackage', $this->premium->id)
-        ->assertSet('urnId', null)
-        ->assertSet('timing', 'immediate');
+        ->assertSet('urnId', null);
 
     $cart = new Cart($this->store);
 
@@ -306,7 +301,6 @@ test('the addons step leaves out items the package includes', function () {
     $flowers = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Flower arrangement']);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->premium->id)
         ->call('goToContainers')
         ->call('goToAddons');
@@ -322,7 +316,6 @@ test('the addons step still shows an included item whose quantity can be changed
     $this->certificates->update(['allow_multiple_quantity' => true]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $this->premium->id)
         ->call('goToContainers')
         ->call('goToAddons');
@@ -345,7 +338,6 @@ test('the package card lists its included products alongside its typed-in items 
         ->toBe(['Cremation permit', 'Death certificates (2)', 'Memorial service', 'Transportation']);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertSeeInOrder(['Cremation permit', 'Death certificates (2)', 'Memorial service', 'Transportation']);
 });
 
@@ -400,7 +392,6 @@ test('the wizard and package card show when only the service fee is included', f
     $this->basic->includedProducts()->attach($this->certificates->id, ['included_quantity' => 0]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertSee('Death certificates (service fee)')
         ->call('selectPackage', $this->basic->id)
         ->call('goToContainers')

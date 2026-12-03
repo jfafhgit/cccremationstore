@@ -23,7 +23,7 @@ enum StoreSaleType: string
     public function description(): string
     {
         return match ($this) {
-            self::AtNeed => 'For a death that has occurred or is imminent. Families say which when they start.',
+            self::AtNeed => 'For a death that has occurred or is imminent.',
             self::PreNeed => 'For planning ahead. Families aren\'t asked about timing.',
         };
     }
@@ -36,7 +36,7 @@ enum StoreSaleType: string
     public function orderTimings(): array
     {
         return match ($this) {
-            self::AtNeed => [OrderTiming::Immediate, OrderTiming::Imminent],
+            self::AtNeed => [OrderTiming::Immediate],
             self::PreNeed => [OrderTiming::PreNeed],
         };
     }

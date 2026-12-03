@@ -122,6 +122,7 @@ class Cart
             'declined_options' => [], // ids of "choose one" products answered with "No thanks"
             'base_fee_included_ids' => [], // ids of per-unit products whose base fee the package covers
             'included_options' => [], // choose-one product id => the option the package includes and its price
+            'preselected_product_ids' => [], // ids of add-ons already preselected once, so removing them sticks
             'pending_order_id' => null,
         ];
     }
@@ -226,8 +227,8 @@ class Cart
     }
 
     /**
-     * The timing chosen, limited to those the store offers. A pre-need store
-     * only has the one, so it applies without the family being asked.
+     * The timing chosen, limited to those the store offers. Each kind of
+     * store offers only the one, so it applies without the family being asked.
      */
     public function timing(): ?OrderTiming
     {
@@ -240,12 +241,6 @@ class Cart
         $timing = OrderTiming::tryFrom($this->state['timing'] ?? '');
 
         return in_array($timing, $offered, true) ? $timing : null;
-    }
-
-    public function setTiming(OrderTiming $timing): void
-    {
-        $this->state['timing'] = $timing->value;
-        $this->persist();
     }
 
     public function location(): ?StoreLocation
@@ -643,6 +638,37 @@ class Cart
                 $this->selectOption($product, $default);
             }
         }
+    }
+
+    /**
+     * Add Away from Home Protection the first time the family reaches the
+     * add-ons step, when the store preselects it. Once they remove it, it
+     * stays removed.
+     */
+    public function preselectAwayFromHomeProtection(): void
+    {
+        if (! $this->store->preselect_away_from_home_protection || ! $this->store->offersAwayFromHomeProtection()) {
+            return;
+        }
+
+        $protection = $this->store->products()->active()
+            ->where('is_away_from_home_protection', true)
+            ->whereKeyNot($this->hiddenProductIds())
+            ->first();
+
+        if (! $protection || in_array($protection->id, $this->state['preselected_product_ids'], true)) {
+            return;
+        }
+
+        $this->state['preselected_product_ids'][] = $protection->id;
+
+        if (isset($this->state['lines'][$this->lineKey($protection, null)])) {
+            $this->persist();
+
+            return;
+        }
+
+        $this->addLine($protection);
     }
 
     private function forgetProductLines(int $productId): void

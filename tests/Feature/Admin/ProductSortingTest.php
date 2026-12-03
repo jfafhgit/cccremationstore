@@ -96,7 +96,6 @@ test('the storefront shows products in the configured sort mode', function () {
     actingAsTenant($this->store->fresh());
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $package->id)
         ->call('goToContainers')
         ->assertSeeInOrder(['Brass Urn', 'Walnut Urn']);

@@ -28,7 +28,6 @@ beforeEach(function () {
 function wizardAtAddons(Product $package)
 {
     return Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $package->id)
         ->call('goToContainers')
         ->call('goToAddons');

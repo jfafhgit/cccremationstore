@@ -35,7 +35,6 @@ beforeEach(function () {
 function addonsStepFor(Product $package)
 {
     return Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $package->id)
         ->call('goToContainers')
         ->call('goToAddons');
@@ -151,7 +150,6 @@ test('a package can include the family\'s choice of any option, covering the low
     $this->standard->includedProducts()->attach($handling->id, ['included_quantity' => 1, 'included_variant_id' => null]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertSee('Remains Handling (Pick up, Ship or Courier)');
 
     $component = addonsStepFor($this->standard);
@@ -183,7 +181,6 @@ test('a package can include the family\'s choice of any option, covering the low
 
 test('the package card lists the included option', function () {
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertSee('Care of Deceased (Refrigeration)')
         ->assertSee('Care of Deceased (Embalming)');
 });

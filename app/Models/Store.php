@@ -43,6 +43,9 @@ use Illuminate\Support\Facades\Storage;
  * @property bool $offers_family_provided_urn
  * @property bool $charges_for_family_provided_urn
  * @property int $family_provided_urn_price_cents
+ * @property bool $offers_away_from_home_protection
+ * @property int $away_from_home_protection_price_cents
+ * @property bool $preselect_away_from_home_protection
  * @property bool $location_pricing_enabled
  * @property string|null $contact_name
  * @property string|null $contact_email
@@ -94,6 +97,9 @@ class Store extends Model
         'offers_family_provided_urn' => false,
         'charges_for_family_provided_urn' => false,
         'family_provided_urn_price_cents' => 0,
+        'offers_away_from_home_protection' => false,
+        'away_from_home_protection_price_cents' => 0,
+        'preselect_away_from_home_protection' => false,
         'location_pricing_enabled' => false,
         'processing_fee_enabled' => false,
         'processing_fee_bps' => 350,
@@ -118,6 +124,9 @@ class Store extends Model
         'offers_family_provided_urn',
         'charges_for_family_provided_urn',
         'family_provided_urn_price_cents',
+        'offers_away_from_home_protection',
+        'away_from_home_protection_price_cents',
+        'preselect_away_from_home_protection',
         'location_pricing_enabled',
         'contact_name',
         'contact_email',
@@ -157,6 +166,9 @@ class Store extends Model
             'offers_family_provided_urn' => 'boolean',
             'charges_for_family_provided_urn' => 'boolean',
             'family_provided_urn_price_cents' => 'integer',
+            'offers_away_from_home_protection' => 'boolean',
+            'away_from_home_protection_price_cents' => 'integer',
+            'preselect_away_from_home_protection' => 'boolean',
             'location_pricing_enabled' => 'boolean',
             'stripe_details_submitted' => 'boolean',
             'stripe_charges_enabled' => 'boolean',
@@ -240,6 +252,51 @@ class Store extends Model
         return $this->offers_family_provided_urn
             && $this->charges_for_family_provided_urn
             && $this->family_provided_urn_price_cents > 0;
+    }
+
+    /**
+     * Whether families can add Away from Home Protection: only pre-need
+     * stores offer it, and only once it has a price.
+     */
+    public function offersAwayFromHomeProtection(): bool
+    {
+        return $this->isPreNeed()
+            && $this->offers_away_from_home_protection
+            && $this->away_from_home_protection_price_cents > 0;
+    }
+
+    /**
+     * Create or show the Away from Home Protection add-on when the store
+     * offers it, at the store's price, and hide it when it doesn't. It's kept
+     * rather than deleted so past orders still point at it.
+     */
+    public function syncAwayFromHomeProtectionProduct(): void
+    {
+        $product = $this->products()->where('is_away_from_home_protection', true)->first();
+
+        if ($product) {
+            $product->update([
+                'is_active' => $this->offersAwayFromHomeProtection(),
+                'price_cents' => $this->away_from_home_protection_price_cents,
+            ]);
+
+            return;
+        }
+
+        if (! $this->offersAwayFromHomeProtection()) {
+            return;
+        }
+
+        $this->products()->create([
+            'category' => ProductCategory::Addon,
+            'name' => 'Away from Home Protection',
+            'slug' => 'away-from-home-protection-'.str()->random(4),
+            'description' => 'Covers the cost of bringing the person this arrangement is for back into our care should they pass away while away from home.',
+            'price_cents' => $this->away_from_home_protection_price_cents,
+            'is_taxable' => false,
+            'is_active' => true,
+            'is_away_from_home_protection' => true,
+        ]);
     }
 
     /**

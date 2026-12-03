@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\OrderTiming;
 use App\Enums\ProductCategory;
 use App\Models\Product;
 use App\Models\Store;
@@ -65,7 +64,6 @@ test('required items are added to the cart only once the customer reaches the ad
     $package = Product::factory()->for($this->store)->category(ProductCategory::Package)->create();
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $package->id)
         ->call('goToContainers');
 
@@ -175,12 +173,11 @@ test('a required container that the store does not sell does not block an order'
     expect($order)->not->toBeNull();
 });
 
-test('removing the package clears the entire cart, including timing and other lines', function () {
+test('removing the package clears the entire cart, including other lines', function () {
     $package = Product::factory()->for($this->store)->category(ProductCategory::Package)->create();
     $keepsake = Product::factory()->for($this->store)->category(ProductCategory::Keepsake)->create();
 
     $cart = new Cart($this->store);
-    $cart->setTiming(OrderTiming::from('immediate'));
     $cart->selectSlot($package);
     $cart->addLine($keepsake);
     $cart->ensureRequiredLines();
@@ -188,6 +185,5 @@ test('removing the package clears the entire cart, including timing and other li
     $cart->removeAny('package');
 
     $freshCart = new Cart($this->store);
-    expect($freshCart->isEmpty())->toBeTrue()
-        ->and($freshCart->timing())->toBeNull();
+    expect($freshCart->isEmpty())->toBeTrue();
 });

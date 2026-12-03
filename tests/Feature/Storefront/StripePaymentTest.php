@@ -45,7 +45,6 @@ test('changing the cart after starting payment updates the same order and its pa
     $keepsake = Product::factory()->for($this->store)->category(ProductCategory::Keepsake)->create(['price_cents' => 5000]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
-    $component->call('selectTiming', 'immediate');
     $component->call('selectPackage', $package->id);
     $component->call('goToContainers');
     $component->call('goToAddons');
@@ -291,7 +290,6 @@ test('the payment step lists everything in the cart alongside the payment form',
     $keepsake = Product::factory()->for($this->store)->category(ProductCategory::Keepsake)->create(['name' => 'Fingerprint Pendant', 'price_cents' => 5000]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $package->id)
         ->call('goToContainers')
         ->call('goToAddons')
@@ -318,7 +316,6 @@ test('the payment step summary leaves out the family provided container and the 
     $noBurial = Product::factory()->for($this->store)->category(ProductCategory::UrnVault)->create(['name' => 'No Burial', 'price_cents' => 0]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $package->id)
         ->call('goToContainers')
         ->call('selectContainer', $familyContainer->id)

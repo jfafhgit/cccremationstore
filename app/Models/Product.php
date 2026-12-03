@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $image_path
  * @property bool $is_active
  * @property bool $is_family_provided
+ * @property bool $is_away_from_home_protection
  * @property int $sort_order
  * @property bool $allow_multiple_quantity
  * @property bool $requires_engraving
@@ -69,6 +70,7 @@ class Product extends Model
         'image_path',
         'is_active',
         'is_family_provided',
+        'is_away_from_home_protection',
         'sort_order',
         'allow_multiple_quantity',
         'requires_engraving',
@@ -91,6 +93,7 @@ class Product extends Model
             'per_unit_price_cents' => 'integer',
             'is_active' => 'boolean',
             'is_family_provided' => 'boolean',
+            'is_away_from_home_protection' => 'boolean',
             'sort_order' => 'integer',
             'allow_multiple_quantity' => 'boolean',
             'requires_engraving' => 'boolean',

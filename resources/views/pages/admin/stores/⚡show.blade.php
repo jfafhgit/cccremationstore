@@ -65,6 +65,13 @@ new class extends Component
     /** The family provided urn charge in dollars, e.g. "150.00". */
     public string $familyProvidedUrnPrice = '';
 
+    public bool $offersAwayFromHomeProtection = false;
+
+    /** The Away from Home Protection price in dollars, e.g. "395.00". */
+    public string $awayFromHomeProtectionPrice = '';
+
+    public bool $preselectAwayFromHomeProtection = false;
+
     /** The funeral home's own Vital Statistics form, used instead of ours when set. */
     public string $vitalStatisticsUrl = '';
 
@@ -153,6 +160,11 @@ new class extends Component
         $this->familyProvidedUrnPrice = $store->family_provided_urn_price_cents > 0
             ? number_format($store->family_provided_urn_price_cents / 100, 2, '.', '')
             : '';
+        $this->offersAwayFromHomeProtection = $store->offers_away_from_home_protection;
+        $this->awayFromHomeProtectionPrice = $store->away_from_home_protection_price_cents > 0
+            ? number_format($store->away_from_home_protection_price_cents / 100, 2, '.', '')
+            : '';
+        $this->preselectAwayFromHomeProtection = $store->preselect_away_from_home_protection;
         $this->vitalStatisticsUrl = $store->vital_statistics_url ?? '';
         $this->contactName = $store->contact_name ?? '';
         $this->contactEmail = $store->contact_email ?? '';
@@ -193,6 +205,9 @@ new class extends Component
             'offersFamilyProvidedUrn' => ['boolean'],
             'chargesForFamilyProvidedUrn' => ['boolean'],
             'familyProvidedUrnPrice' => [Rule::requiredIf($this->offersFamilyProvidedUrn && $this->chargesForFamilyProvidedUrn), 'nullable', 'numeric', 'min:0.01', 'max:100000'],
+            'offersAwayFromHomeProtection' => ['boolean'],
+            'preselectAwayFromHomeProtection' => ['boolean'],
+            'awayFromHomeProtectionPrice' => [Rule::requiredIf($this->saleType === StoreSaleType::PreNeed->value && $this->offersAwayFromHomeProtection), 'nullable', 'numeric', 'min:0.01', 'max:100000'],
             'vitalStatisticsUrl' => ['nullable', 'url:http,https', 'max:2048'],
             'contactName' => ['nullable', 'string', 'max:255'],
             'contactEmail' => ['nullable', 'email', 'max:255'],
@@ -234,6 +249,12 @@ new class extends Component
             'family_provided_urn_price_cents' => filled($validated['familyProvidedUrnPrice'])
                 ? (int) round(((float) $validated['familyProvidedUrnPrice']) * 100)
                 : $this->currentStore->family_provided_urn_price_cents,
+            'offers_away_from_home_protection' => $validated['offersAwayFromHomeProtection'],
+            'preselect_away_from_home_protection' => $validated['preselectAwayFromHomeProtection'],
+            // Only shown for pre-need stores offering it; keep the last amount otherwise.
+            'away_from_home_protection_price_cents' => filled($validated['awayFromHomeProtectionPrice'])
+                ? (int) round(((float) $validated['awayFromHomeProtectionPrice']) * 100)
+                : $this->currentStore->away_from_home_protection_price_cents,
             'vital_statistics_url' => $validated['vitalStatisticsUrl'] ?: null,
             'contact_name' => $validated['contactName'] ?: null,
             'contact_email' => $validated['contactEmail'] ?: null,
@@ -264,6 +285,7 @@ new class extends Component
         }
 
         $this->currentStore->syncFamilyProvidedProducts();
+        $this->currentStore->syncAwayFromHomeProtectionProduct();
         $this->saveGeneralPriceList();
         $this->saveBrandLogo();
 
@@ -841,7 +863,7 @@ new class extends Component
                         </div>
                         <flux:field>
                             <flux:label>{{ __('Store type') }}</flux:label>
-                            <flux:radio.group wire:model="saleType" variant="cards" class="max-sm:flex-col">
+                            <flux:radio.group wire:model.live="saleType" variant="cards" class="max-sm:flex-col">
                                 @foreach (StoreSaleType::cases() as $option)
                                     <flux:radio :value="$option->value" :label="__($option->label())" :description="__($option->description())" />
                                 @endforeach
@@ -849,6 +871,28 @@ new class extends Component
                             <flux:description>{{ __('Pre-need funds often must be kept apart from at-need funds, so use a separate store, with its own Stripe account, for each.') }}</flux:description>
                             <flux:error name="saleType" />
                         </flux:field>
+                        @if ($saleType === StoreSaleType::PreNeed->value)
+                            <flux:field>
+                                <flux:label>{{ __('Away from Home Protection') }}</flux:label>
+                                <div class="mt-1 flex flex-wrap items-center gap-3">
+                                    <flux:checkbox wire:model.live="offersAwayFromHomeProtection" :label="__('Offer Away from Home Protection')" />
+                                    @if ($offersAwayFromHomeProtection)
+                                        <div class="w-32">
+                                            <flux:input type="number" step="0.01" min="0.01" max="100000" wire:model="awayFromHomeProtectionPrice" placeholder="395.00" :aria-label="__('Away from Home Protection price')">
+                                                <x-slot name="iconLeading"><span class="text-xs text-zinc-400">$</span></x-slot>
+                                            </flux:input>
+                                        </div>
+                                    @endif
+                                </div>
+                                @if ($offersAwayFromHomeProtection)
+                                    <div class="ml-7 mt-2">
+                                        <flux:checkbox wire:model="preselectAwayFromHomeProtection" :label="__('Preselect Away from Home Protection')" />
+                                    </div>
+                                @endif
+                                <flux:description>{{ __('Families can add it in the Add-ons & Services step. Not taxed. When preselected, it is added once the family reaches that step, and they can still remove it.') }}</flux:description>
+                                <flux:error name="awayFromHomeProtectionPrice" />
+                            </flux:field>
+                        @endif
                         <flux:field>
                             <flux:label>{{ __('Storefront path') }}</flux:label>
                             <flux:radio.group wire:model="checkoutPath" variant="cards" class="max-sm:flex-col">

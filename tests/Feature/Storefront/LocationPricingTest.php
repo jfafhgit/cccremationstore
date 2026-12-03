@@ -31,13 +31,11 @@ function wizardInCity(StoreLocation $location)
 {
     return Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
         ->set('locationState', $location->state->value)
-        ->set('locationId', $location->id)
-        ->call('selectTiming', 'immediate');
+        ->set('locationId', $location->id);
 }
 
 test('packages are hidden until a city is chosen', function () {
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertDontSee('Direct Cremation')
         ->call('goToContainers')
         ->assertHasErrors('location')
@@ -129,7 +127,6 @@ test('a store with location pricing turned on but no cities uses regular package
     $this->store->locations()->delete();
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->assertSee('$3,000.00')
         ->call('selectPackage', $this->memorial->id);
 

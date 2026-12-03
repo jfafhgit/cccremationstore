@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\OrderTiming;
 use App\Enums\ProductCategory;
 use App\Models\Order;
 use App\Models\Product;
@@ -26,7 +25,6 @@ new class extends Component
 
     public string $step = 'timing';
 
-    public ?string $timing = null;
 
     /** The state picked in the location dropdown (location-priced stores only). */
     public ?string $locationState = null;
@@ -85,8 +83,8 @@ new class extends Component
     {
         $this->syncFromCart();
 
-        // Pre-need stores never ask about timing, so nothing else would apply the base package.
-        if ($this->storeModel()->isPreNeed() && $this->hasLocation()) {
+        // Families aren't asked about timing, so nothing else would apply the base package.
+        if ($this->hasLocation()) {
             $this->ensureBasePackage();
             $this->syncFromCart();
         }
@@ -104,7 +102,6 @@ new class extends Component
     {
         $cart = $this->cart();
 
-        $this->timing = $cart->timing()?->value;
         $location = $cart->location();
         $this->locationState = $location?->state->value ?? $this->locationState;
         $this->locationId = $location?->id;
@@ -210,9 +207,7 @@ new class extends Component
 
         $this->cart()->setLocation($location);
 
-        if ($this->timing) {
-            $this->ensureBasePackage();
-        }
+        $this->ensureBasePackage();
 
         $this->syncFromCart();
         $this->dispatch('cart-updated');
@@ -565,12 +560,15 @@ new class extends Component
     /**
      * The services and add-ons grouped by section heading: items without a
      * heading first, then each section in the order its first item appears.
+     * Away from Home Protection always comes last, under its own heading.
      *
      * @return Collection<int, array{heading: string|null, products: Collection<int, Product>}>
      */
     public function extraSections(): Collection
     {
-        return $this->extras()
+        [$protection, $extras] = $this->extras()->partition(fn (Product $product) => $product->is_away_from_home_protection);
+
+        $sections = $extras
             ->groupBy(fn (Product $product) => $product->section_heading ?? '')
             ->sortBy(fn (Collection $products, string $heading) => $heading === '' ? 0 : 1)
             ->map(fn (Collection $products, string $heading) => [
@@ -578,6 +576,12 @@ new class extends Component
                 'products' => $products->values(),
             ])
             ->values();
+
+        if ($protection->isNotEmpty()) {
+            $sections->push(['heading' => __('Travel Protection'), 'products' => $protection->values()]);
+        }
+
+        return $sections;
     }
 
     private function productsFor(ProductCategory $category): Collection
@@ -622,20 +626,6 @@ new class extends Component
             $this->packageId = $product->id;
             $this->cart()->selectSlot($product);
         }
-    }
-
-    public function selectTiming(string $timing): void
-    {
-        $choice = OrderTiming::tryFrom($timing);
-
-        if (! in_array($choice, $this->storeModel()->sale_type->orderTimings(), true)) {
-            return;
-        }
-
-        $this->timing = $timing;
-        $this->cart()->setTiming($choice);
-        $this->ensureBasePackage();
-        $this->dispatch('cart-updated');
     }
 
     public function selectPackage(int $productId): void
@@ -845,6 +835,7 @@ new class extends Component
 
         $this->cart()->ensureRequiredLines();
         $this->cart()->preselectDefaultOptions();
+        $this->cart()->preselectAwayFromHomeProtection();
         $this->syncFromCart();
         $this->dispatch('cart-updated');
 
@@ -1032,7 +1023,7 @@ new class extends Component
     })"
 >
     <nav class="mb-8 flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-zinc-400" aria-label="{{ __('Checkout steps') }}">
-        @foreach ([$this->storeModel()->isPreNeed() ? 'Package' : 'Timing & Package', $this->containersStepLabel(), 'Add-ons & Services', 'Keepsakes', 'Your Information', 'Payment'] as $index => $label)
+        @foreach (['Package', $this->containersStepLabel(), 'Add-ons & Services', 'Keepsakes', 'Your Information', 'Payment'] as $index => $label)
             {{-- Completed steps link back; the current and later steps aren't clickable. --}}
             @php($isCompleted = $index < $this->stepIndex())
             <{{ $isCompleted ? 'button' : 'span' }}
@@ -1067,7 +1058,7 @@ new class extends Component
         @endforeach
     </nav>
 
-    {{-- Step 1: Timing & Package --}}
+    {{-- Step 1: Package --}}
     @if ($step === 'timing')
         {{-- After choosing a package, scroll just enough to bring Continue into
              view, never so far that the chosen package leaves the top. Inside
@@ -1129,21 +1120,7 @@ new class extends Component
                 </div>
             @endif
 
-            <div @class(['mt-6 grid gap-3 sm:grid-cols-2', 'hidden' => ! $this->hasLocation() || $this->storeModel()->isPreNeed()])>
-                @foreach ($this->storeModel()->sale_type->orderTimings() as $option)
-                    <label @class([
-                        'flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition',
-                        'border-brand-600 bg-brand-50' => $timing === $option->value,
-                        'border-zinc-200 bg-white hover:border-brand-300' => $timing !== $option->value,
-                    ])>
-                        <input type="radio" name="timing" value="{{ $option->value }}" wire:model="timing" wire:click="selectTiming('{{ $option->value }}')" class="mt-1 accent-[var(--color-brand-700)]" />
-                        <span class="text-sm text-zinc-700">{{ $option->label() }}</span>
-                    </label>
-                @endforeach
-                <flux:error name="timing" :deep="false" class="sm:col-span-2" />
-            </div>
-
-            @if ($timing && $this->hasLocation())
+            @if ($this->hasLocation())
                 <div class="mt-8">
                     <flux:heading size="lg">{{ $this->isALaCarte() ? __('Your base package') : __('Choose a package') }}</flux:heading>
                     @if ($this->isALaCarte())
@@ -1465,6 +1442,9 @@ new class extends Component
                                             <p class="text-sm font-medium text-zinc-800">{{ $product->name }}</p>
                                             @if ($product->description)
                                                 <p class="mt-1 text-xs text-zinc-500">{{ $product->description }}</p>
+                                            @endif
+                                            @if ($product->is_away_from_home_protection)
+                                                <img src="{{ asset('images/away-from-home-protection.png') }}" alt="{{ __('Treasured Memories Travel Protection') }}" width="483" height="184" class="mt-3 h-10 w-auto sm:h-12" loading="lazy" />
                                             @endif
                                         </div>
                                         <div class="shrink-0 sm:text-right">

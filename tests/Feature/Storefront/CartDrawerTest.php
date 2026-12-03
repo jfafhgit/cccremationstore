@@ -43,7 +43,6 @@ test('the checkout wizard cannot set a single-quantity add-on above one', functi
     $package = Product::factory()->for($this->store)->category(ProductCategory::Package)->create();
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->call('selectTiming', 'immediate')
         ->call('selectPackage', $package->id)
         ->call('goToContainers')
         ->call('goToAddons')
