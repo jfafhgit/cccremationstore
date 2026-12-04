@@ -342,7 +342,7 @@ class Store extends Model
     }
 
     /**
-     * Staff (any role) who have chosen a password and can sign in, and have
+     * Staff (any role) who have signed in at least once, and have
      * not turned off order emails for this location.
      *
      * @return Collection<int, StoreUser>
@@ -375,7 +375,7 @@ class Store extends Model
     }
 
     /**
-     * Owners of this store who have chosen a password and can sign in.
+     * Owners of this store who have signed in at least once.
      *
      * @return Collection<int, StoreUser>
      */

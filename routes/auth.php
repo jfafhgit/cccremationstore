@@ -1,10 +1,11 @@
 <?php
 
+use App\Http\Controllers\Admin\EmergencyLoginController;
 use App\Http\Controllers\Portal\StaffSingleSignOnController;
+use App\Http\Middleware\ValidateWorkOSSession;
 use App\Services\AdminSignIn;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Js;
-use Laravel\WorkOS\Http\Middleware\ValidateSessionWithWorkOS;
 use Laravel\WorkOS\Http\Requests\AuthKitAuthenticationRequest;
 use Laravel\WorkOS\Http\Requests\AuthKitLoginRequest;
 use Laravel\WorkOS\Http\Requests\AuthKitLogoutRequest;
@@ -37,11 +38,17 @@ Route::middleware(['guest'])->group(function () {
 });
 
 Route::livewire('pending-approval', 'pages::admin.pending-approval')
-    ->middleware(['auth', ValidateSessionWithWorkOS::class])
+    ->middleware(['auth', ValidateWorkOSSession::class])
     ->name('pending-approval');
 
 Route::post('logout', fn (AuthKitLogoutRequest $request) => $request->logout())
     ->middleware(['auth'])->name('logout');
+
+// Break-glass sign-in for super admins while WorkOS is down. Links are only
+// created by the admin:emergency-login command (see EmergencyLoginController).
+Route::get('emergency-login/{token}', EmergencyLoginController::class)
+    ->middleware('throttle:10,1')
+    ->name('emergency-login');
 
 // Store staff sign in through WorkOS here on the root domain, and are then
 // handed back to their store's subdomain (see StaffSingleSignOnController).

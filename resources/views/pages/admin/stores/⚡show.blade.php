@@ -16,10 +16,8 @@ use App\Services\PlatformBillingService;
 use App\Services\StoreDeleter;
 use App\Services\StoreDuplicator;
 use App\Services\StripeConnectService;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
@@ -365,7 +363,7 @@ new class extends Component
 
     /**
      * Add a login for this store. An email that already has a login (at
-     * another location) gets access here too, keeping its one password.
+     * another location) gets access here too, keeping its one WorkOS sign-in.
      */
     public function createStaffUser(): void
     {
@@ -383,12 +381,9 @@ new class extends Component
             return;
         }
 
-        // Nobody knows this password; the staff member chooses their own
-        // from the invitation email.
         $storeUser = $existingLogin ?? StoreUser::create([
             'name' => $validated['staffName'],
             'email' => $validated['staffEmail'],
-            'password' => Hash::make(Str::random(40)),
         ]);
 
         $storeUser->stores()->attach($this->currentStore, ['role' => $validated['staffRole']]);
@@ -400,7 +395,7 @@ new class extends Component
             Flux::toast(
                 variant: 'success',
                 heading: __('Access added.'),
-                text: __(':name already has a staff login, so they can sign in here with their existing password or use "Switch location" in their portal.', ['name' => $storeUser->name]),
+                text: __(':name already has a staff login, so they can sign in here with Treasured Memories or use "Switch location" in their portal.', ['name' => $storeUser->name]),
             );
 
             return;
@@ -417,7 +412,7 @@ new class extends Component
 
         $storeUser->sendInvitation($this->currentStore, auth()->user());
 
-        Flux::toast(variant: 'success', heading: __('Staff login created.'), text: __('An invitation to choose a password was emailed to :email.', ['email' => $storeUser->email]));
+        Flux::toast(variant: 'success', heading: __('Staff login created.'), text: __('An invitation to sign in was emailed to :email.', ['email' => $storeUser->email]));
     }
 
     public function updatedDuplicateName(): void
@@ -577,7 +572,7 @@ new class extends Component
         $owners = $this->currentStore->signedUpOwners();
 
         if ($owners->isEmpty()) {
-            Flux::toast(variant: 'danger', text: __('Add an owner login first. Once they have chosen a password, they can be asked to connect Stripe.'));
+            Flux::toast(variant: 'danger', text: __('Add an owner login first. Once they have signed in, they can be asked to connect Stripe.'));
 
             return;
         }
@@ -1133,7 +1128,7 @@ new class extends Component
                                 @endif
                                 @unless ($staff->hasAcceptedInvitation())
                                     <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                                        {{ $staff->invited_at ? __('Invited :date — has not chosen a password yet', ['date' => $staff->invited_at->format('M j')]) : __('Invitation not sent yet') }}
+                                        {{ $staff->invited_at ? __('Invited :date — has not signed in yet', ['date' => $staff->invited_at->format('M j')]) : __('Invitation not sent yet') }}
                                     </p>
                                 @endunless
                             </div>

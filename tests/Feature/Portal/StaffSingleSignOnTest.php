@@ -81,7 +81,7 @@ describe('store staff', function () {
 
         $invited->refresh();
         expect($invited->hasAcceptedInvitation())->toBeTrue()
-            ->and($invited->invitation_token)->toBeNull();
+            ->and($invited->workos_id)->toBe('user_workos_new');
     });
 
     test('a callback without the state from this browser\'s sign-in is refused', function () {

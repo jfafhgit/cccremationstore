@@ -10,7 +10,6 @@ use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Models\StoreUser;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 /**
  * Seeds one fully-populated demo funeral home store so the storefront,
@@ -40,10 +39,7 @@ class TreasuredMemoriesDemoSeeder extends Seeder
 
         $owner = StoreUser::updateOrCreate(
             ['email' => 'owner@chicagolandcremationcare.test'],
-            [
-                'name' => 'Morgan Reyes',
-                'password' => Hash::make('password'),
-            ],
+            ['name' => 'Morgan Reyes'],
         );
 
         $owner->stores()->syncWithoutDetaching([$store->id => ['role' => StoreUserRole::Owner->value]]);
@@ -53,7 +49,7 @@ class TreasuredMemoriesDemoSeeder extends Seeder
         $this->seedUrns($store);
         $this->seedKeepsakes($store);
 
-        $this->command->info("Demo store ready: https://{$store->slug}.".config('app.root_domain').'  (staff portal login: owner@chicagolandcremationcare.test / password)');
+        $this->command->info("Demo store ready: https://{$store->slug}.".config('app.root_domain').'  (staff sign in through WorkOS: add your own email as staff in the admin area to use the portal)');
     }
 
     private function seedPackages(Store $store): void

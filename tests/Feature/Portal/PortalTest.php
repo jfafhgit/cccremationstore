@@ -8,55 +8,20 @@ use App\Models\Product;
 use App\Models\Store;
 use App\Models\StoreUser;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Session;
 use Livewire\Livewire;
 
 beforeEach(function () {
     $this->store = Store::factory()->create();
     actingAsTenant($this->store);
 
-    $this->staff = StoreUser::factory()->forStore($this->store)->create([
-        'email' => 'owner@example.com',
-        'password' => Hash::make('correct-password'),
-    ]);
+    $this->staff = StoreUser::factory()->forStore($this->store)->create(['email' => 'owner@example.com']);
 });
 
-test('staff can log in with the right credentials', function () {
-    $sessionIdBeforeLogin = Session::getId();
-
-    $component = Livewire::test('pages::portal.login');
-    $component->set('email', 'owner@example.com');
-    $component->set('password', 'correct-password');
-    $component->call('login');
-
-    $component->assertHasNoErrors();
-    expect(Auth::guard('store')->check())->toBeTrue();
-    expect(Auth::guard('store')->id())->toBe($this->staff->id);
-    expect(Session::getId())->not->toBe($sessionIdBeforeLogin);
-});
-
-test('the same credentials do not work for a different store', function () {
-    $otherStore = Store::factory()->create();
-    actingAsTenant($otherStore);
-
-    $component = Livewire::test('pages::portal.login');
-    $component->set('email', 'owner@example.com');
-    $component->set('password', 'correct-password');
-    $component->call('login');
-
-    $component->assertHasErrors('email');
-    expect(Auth::guard('store')->check())->toBeFalse();
-});
-
-test('a wrong password is rejected', function () {
-    $component = Livewire::test('pages::portal.login');
-    $component->set('email', 'owner@example.com');
-    $component->set('password', 'wrong-password');
-    $component->call('login');
-
-    $component->assertHasErrors('email');
-    expect(Auth::guard('store')->check())->toBeFalse();
+test('the sign-in page only offers WorkOS sign-in for this store', function () {
+    Livewire::test('pages::portal.login')
+        ->assertSee(route('staff-sso.redirect', ['store' => $this->store->slug]))
+        ->assertDontSee('type="password"', escape: false)
+        ->assertDontSee('Forgot your password?');
 });
 
 test('staff only see paid orders for their own store', function () {

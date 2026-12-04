@@ -30,9 +30,8 @@ class StaffSignIn
     }
 
     /**
-     * Link the login to WorkOS on first sign-in. Someone who was invited but
-     * never chose a password has now proved who they are, so the invitation
-     * is retired too.
+     * Link the login to WorkOS on first sign-in, which also marks the
+     * invitation accepted: they have now proved they own the email.
      */
     public function claim(StoreUser $storeUser, WorkOSUser $workOSUser): StoreUser
     {
@@ -42,7 +41,6 @@ class StaffSignIn
 
         if (! $storeUser->hasAcceptedInvitation()) {
             $storeUser->forceFill([
-                'invitation_token' => null,
                 'invitation_accepted_at' => now(),
                 'email_verified_at' => now(),
             ]);

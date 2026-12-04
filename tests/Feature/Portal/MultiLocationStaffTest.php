@@ -7,10 +7,10 @@ use App\Models\StoreUser;
 use App\Models\User;
 use App\Notifications\NewOrderNotification;
 use App\Notifications\StoreStaffInvitationNotification;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
+use App\Services\StaffSignIn;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Laravel\WorkOS\User as WorkOSUser;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -20,21 +20,14 @@ beforeEach(function () {
     $this->storeUser = StoreUser::factory()
         ->forStore($this->north)
         ->forStore($this->south, StoreUserRole::Staff)
-        ->create(['email' => 'jordan@example.com', 'password' => Hash::make('correct-password')]);
+        ->create(['email' => 'jordan@example.com', 'workos_id' => 'user_jordan']);
 });
 
-test('one login signs in at every location it has access to, with its role there', function () {
+test('one WorkOS sign-in works at every location it has access to, with its role there', function () {
+    $workOSUser = new WorkOSUser(id: 'user_jordan', organizationId: null, firstName: 'Jordan', lastName: 'Lee', email: 'jordan@example.com');
+
     foreach ([$this->north, $this->south] as $store) {
-        actingAsTenant($store);
-
-        Livewire::test('pages::portal.login')
-            ->set('email', 'jordan@example.com')
-            ->set('password', 'correct-password')
-            ->call('login')
-            ->assertHasNoErrors();
-
-        expect(Auth::guard('store')->id())->toBe($this->storeUser->id);
-        Auth::guard('store')->logout();
+        expect(app(StaffSignIn::class)->find($workOSUser, $store)?->id)->toBe($this->storeUser->id);
     }
 
     expect($this->storeUser->isOwnerOf($this->north))->toBeTrue()
@@ -58,12 +51,12 @@ describe('admin managing access', function () {
 
         expect(StoreUser::where('email', 'jordan@example.com')->count())->toBe(1)
             ->and($this->storeUser->isOwnerOf($this->west))->toBeTrue()
-            ->and(Hash::check('correct-password', $this->storeUser->fresh()->password))->toBeTrue();
+            ->and($this->storeUser->fresh()->workos_id)->toBe('user_jordan');
 
         Notification::assertNothingSent();
     });
 
-    test('a login that has not chosen a password yet is invited to the new location', function () {
+    test('a login that has not signed in yet is invited to the new location', function () {
         $pending = StoreUser::factory()->forStore($this->north)->invited()->create();
 
         Livewire::test('pages::admin.stores.show', ['store' => $this->west])
@@ -73,7 +66,7 @@ describe('admin managing access', function () {
             ->assertHasNoErrors();
 
         Notification::assertSentTo($pending, StoreStaffInvitationNotification::class, function ($notification) use ($pending) {
-            return str_starts_with($notification->toMail($pending)->actionUrl, 'https://'.$this->west->slug.'.');
+            return $notification->toMail($pending)->actionUrl === route('staff-sso.redirect', ['store' => $this->west->slug]);
         });
     });
 

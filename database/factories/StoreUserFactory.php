@@ -6,8 +6,6 @@ use App\Enums\StoreUserRole;
 use App\Models\Store;
 use App\Models\StoreUser;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
  * @extends Factory<StoreUser>
@@ -16,15 +14,11 @@ class StoreUserFactory extends Factory
 {
     protected $model = StoreUser::class;
 
-    protected static ?string $password;
-
     public function definition(): array
     {
         return [
             'name' => $this->faker->name(),
             'email' => $this->faker->unique()->safeEmail(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
             'invitation_accepted_at' => now(),
         ];
     }
@@ -39,13 +33,11 @@ class StoreUserFactory extends Factory
     }
 
     /**
-     * Invited by email but has not chosen a password yet.
+     * Invited by email but has not signed in through WorkOS yet.
      */
-    public function invited(string $token = 'invitation-token'): static
+    public function invited(): static
     {
         return $this->state([
-            'password' => Hash::make(Str::random(40)),
-            'invitation_token' => hash('sha256', $token),
             'invited_at' => now(),
             'invitation_accepted_at' => null,
         ]);

@@ -7,14 +7,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('portal')->name('portal.')->group(function (): void {
     Route::middleware('guest:store')->group(function (): void {
+        // Staff sign in through WorkOS only (see StaffSingleSignOnController).
         Route::livewire('login', 'pages::portal.login')->name('login');
-        Route::livewire('forgot-password', 'pages::portal.forgot-password')->name('password.request');
-        Route::livewire('reset-password/{token}', 'pages::portal.reset-password')->name('password.reset');
     });
-
-    // Link from a staff invitation email. The page checks the token itself so
-    // an expired or already-used link gets a friendly explanation, not a 404.
-    Route::livewire('invitation/{storeUser}/{token}', 'pages::portal.accept-invitation')->name('invitation');
 
     // Arrival from another location's portal via the location switcher.
     Route::get('handoff/{token}', [LocationSwitchController::class, 'handoff'])->name('handoff');

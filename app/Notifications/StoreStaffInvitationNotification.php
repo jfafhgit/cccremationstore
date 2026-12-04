@@ -11,9 +11,9 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Sent to a funeral home staff member when a platform admin creates their
- * portal login. The link lets them choose their own password; nobody else
- * ever sees or handles it.
+ * Sent to a funeral home staff member when a platform admin gives their email
+ * access to a store. The link starts a Treasured Memories (WorkOS) sign-in for
+ * that store, where they sign in or create their login with this email.
  */
 class StoreStaffInvitationNotification extends Notification implements ShouldQueue
 {
@@ -23,7 +23,6 @@ class StoreStaffInvitationNotification extends Notification implements ShouldQue
         private readonly StoreUser $storeUser,
         private readonly Store $store,
         private readonly User $invitedBy,
-        private readonly string $token,
     ) {}
 
     /**
@@ -45,8 +44,8 @@ class StoreStaffInvitationNotification extends Notification implements ShouldQue
             ->line($this->storeUser->isOwnerOf($this->store)
                 ? 'As the account owner, you can see your online orders, connect your Stripe account to receive payments, and manage billing.'
                 : 'You can see and follow up on your online orders.')
-            ->action('Choose your password', $this->storeUser->invitationUrl($this->store, $this->token))
-            ->line('This link can be used once and expires on '.$this->storeUser->invitationExpiresAt()->format('F j, Y').'. If it expires, ask us to send a new one.')
+            ->action('Sign in to the staff portal', route('staff-sso.redirect', ['store' => $this->store->slug]))
+            ->line("Sign in with Treasured Memories using this email address ({$this->storeUser->email}). If you don't have a Treasured Memories login yet, you can create one on the sign-in screen.")
             ->line("If you weren't expecting this, you can ignore this email.");
     }
 }
