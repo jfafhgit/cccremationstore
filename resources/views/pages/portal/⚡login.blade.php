@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Portal\StaffSingleSignOnController;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -10,11 +11,26 @@ new #[Layout('layouts::portal')] class extends Component
      */
     public ?string $singleSignOnError = null;
 
+    /**
+     * WorkOS turned up an account without access here, so offer to sign in
+     * with a different one.
+     */
+    public bool $offerDifferentAccount = false;
+
     public function mount(): void
     {
-        $this->singleSignOnError = match (request()->query('sso')) {
-            'no-access' => __('That account does not have access to this location. Ask your funeral home\'s owner or a Treasured Memories admin to add you.'),
-            'failed' => __('Single sign-on did not complete. Please try again.'),
+        $reason = request()->query('sso');
+        $accountToken = request()->query('account');
+        $turnedAwayEmail = $reason === 'no-access' && is_string($accountToken)
+            ? StaffSingleSignOnController::pullTurnedAwayEmail($accountToken)
+            : null;
+
+        $this->offerDifferentAccount = $reason === 'no-access';
+
+        $this->singleSignOnError = match (true) {
+            $turnedAwayEmail !== null => __('You\'re signed in to Treasured Memories as :email, which does not have access to this location. Use a different account, or ask your funeral home\'s owner or a Treasured Memories admin to add you.', ['email' => $turnedAwayEmail]),
+            $reason === 'no-access' => __('That account does not have access to this location. Use a different account, or ask your funeral home\'s owner or a Treasured Memories admin to add you.'),
+            $reason === 'failed' => __('Single sign-on did not complete. Please try again.'),
             default => null,
         };
     }
@@ -29,12 +45,18 @@ new #[Layout('layouts::portal')] class extends Component
         <flux:callout variant="danger" icon="exclamation-triangle" class="mt-6" :text="$singleSignOnError" />
     @endif
 
-    {{-- A full page load, not wire:navigate: WorkOS is on another domain. --}}
-    <flux:button :href="route('staff-sso.redirect', ['store' => \App\Models\Store::current()->slug])" variant="primary" class="mt-6 w-full !bg-brand-700 hover:!bg-brand-800">
-        {{ __('Sign in with Treasured Memories') }}
-    </flux:button>
+    {{-- Full page loads, not wire:navigate: WorkOS is on another domain. --}}
+    @if ($offerDifferentAccount)
+        <flux:button :href="route('staff-sso.redirect', ['store' => \App\Models\Store::current()->slug, 'switch_account' => 1])" variant="primary" class="mt-6 w-full !bg-brand-700 hover:!bg-brand-800">
+            {{ __('Use a different account') }}
+        </flux:button>
+    @else
+        <flux:button :href="route('staff-sso.redirect', ['store' => \App\Models\Store::current()->slug])" variant="primary" class="mt-6 w-full !bg-brand-700 hover:!bg-brand-800">
+            {{ __('Sign in with Treasured Memories') }}
+        </flux:button>
 
-    <flux:text class="mt-4 text-center text-sm">
-        {{ __('Use the email address your funeral home added you with. First time here? You can create your Treasured Memories login on the next screen.') }}
-    </flux:text>
+        <flux:text class="mt-4 text-center text-sm">
+            {{ __('Use the email address your funeral home added you with. First time here? You can create your Treasured Memories login on the next screen.') }}
+        </flux:text>
+    @endif
 </div>

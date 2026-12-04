@@ -7,6 +7,7 @@ use App\Models\Store;
 use App\Services\StaffSignIn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\WorkOS\User as WorkOSUser;
 use Laravel\WorkOS\WorkOS;
@@ -26,7 +27,9 @@ class StaffSingleSignOnController extends Controller
 
     /**
      * Send the staff member to WorkOS, remembering which location they were
-     * signing in to.
+     * signing in to. WorkOS reuses an existing Treasured Memories session
+     * without asking, so "Use a different account" adds max_age=0, which
+     * makes WorkOS ask them to sign in again.
      */
     public function redirect(Request $request, UserManagement $userManagement, string $store): RedirectResponse
     {
@@ -41,11 +44,18 @@ class StaffSingleSignOnController extends Controller
             'store_id' => $location->id,
         ]);
 
-        return redirect()->away($userManagement->getAuthorizationUrl(
+        $authorizationUrl = $userManagement->getAuthorizationUrl(
             config('services.workos.staff_redirect_url') ?: route('staff-sso.callback'),
             ['state' => $state],
             UserManagement::AUTHORIZATION_PROVIDER_AUTHKIT,
-        ));
+        );
+
+        // The WorkOS SDK has no max_age argument, so it is appended here.
+        if ($request->boolean('switch_account')) {
+            $authorizationUrl .= '&max_age=0';
+        }
+
+        return redirect()->away($authorizationUrl);
     }
 
     /**
@@ -91,7 +101,7 @@ class StaffSingleSignOnController extends Controller
             : null;
 
         if (! $storeUser) {
-            return $this->backToSignIn($location, 'no-access');
+            return $this->backToSignIn($location, 'no-access', $authenticated->user->email);
         }
 
         $staffSignIn->claim($storeUser, $workOSUser);
@@ -100,11 +110,37 @@ class StaffSingleSignOnController extends Controller
     }
 
     /**
-     * The location's own sign-in page. The reason travels in the query string
-     * because the root domain's session is not shared with the subdomain.
+     * The email of the WorkOS account that was turned away, for the sign-in
+     * page to show once. Pulling it from the cache makes it single-use.
      */
-    private function backToSignIn(Store $location, string $reason): RedirectResponse
+    public static function pullTurnedAwayEmail(string $token): ?string
     {
-        return redirect()->away(route('portal.login', ['store' => $location->slug, 'sso' => $reason]));
+        $email = Cache::pull(self::turnedAwayCacheKey($token));
+
+        return is_string($email) ? $email : null;
+    }
+
+    /**
+     * The location's own sign-in page. The reason travels in the query string
+     * because the root domain's session is not shared with the subdomain. The
+     * email does not: it goes through the cache behind a random token, so it
+     * never appears in a URL.
+     */
+    private function backToSignIn(Store $location, string $reason, ?string $email = null): RedirectResponse
+    {
+        $parameters = ['store' => $location->slug, 'sso' => $reason];
+
+        if ($email !== null) {
+            $token = Str::random(40);
+            Cache::put(self::turnedAwayCacheKey($token), $email, now()->addMinutes(5));
+            $parameters['account'] = $token;
+        }
+
+        return redirect()->away(route('portal.login', $parameters));
+    }
+
+    private static function turnedAwayCacheKey(string $token): string
+    {
+        return 'staff-sso-turned-away:'.hash('sha256', $token);
     }
 }

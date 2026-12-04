@@ -44,19 +44,36 @@ describe('store staff', function () {
     test('they are turned away from a store they do not have access to', function () {
         fakeWorkOS(['email' => 'pat@example.com']);
 
-        returnFromStaffSignIn('south')
-            ->assertRedirect(route('portal.login', ['store' => 'south', 'sso' => 'no-access']));
+        $signInPageUrl = returnFromStaffSignIn('south')
+            ->assertRedirectContains(route('portal.login', ['store' => 'south', 'sso' => 'no-access']))
+            ->headers->get('Location');
 
         $this->assertGuest('store');
-        $this->get(route('portal.login', ['store' => 'south', 'sso' => 'no-access']))
+        expect($signInPageUrl)->not->toContain('pat@example.com')
+            ->not->toContain('pat%40example.com');
+
+        $this->get($signInPageUrl)
+            ->assertSee('signed in to Treasured Memories as pat@example.com, which does not have access to this location')
+            ->assertSee(route('staff-sso.redirect', ['store' => 'south', 'switch_account' => 1]), escape: false);
+
+        $this->get($signInPageUrl)
+            ->assertDontSee('pat@example.com')
             ->assertSee('does not have access to this location');
+    });
+
+    test('using a different account makes WorkOS ask them to sign in again', function () {
+        $this->get(route('staff-sso.redirect', ['store' => 'north', 'switch_account' => 1]))
+            ->assertRedirectContains('max_age=0');
+
+        expect($this->get(route('staff-sso.redirect', ['store' => 'north']))->headers->get('Location'))
+            ->not->toContain('max_age');
     });
 
     test('an email with no staff login is rejected', function (array $workOSUser) {
         fakeWorkOS($workOSUser);
 
         returnFromStaffSignIn('north')
-            ->assertRedirect(route('portal.login', ['store' => 'north', 'sso' => 'no-access']));
+            ->assertRedirectContains(route('portal.login', ['store' => 'north', 'sso' => 'no-access']));
 
         $this->assertGuest('store');
         expect($this->storeUser->fresh()->workos_id)->toBeNull();
@@ -70,7 +87,7 @@ describe('store staff', function () {
         fakeWorkOS(['id' => 'user_workos_other', 'email' => 'pat@example.com']);
 
         returnFromStaffSignIn('north')
-            ->assertRedirect(route('portal.login', ['store' => 'north', 'sso' => 'no-access']));
+            ->assertRedirectContains(route('portal.login', ['store' => 'north', 'sso' => 'no-access']));
     });
 
     test('an invited staff member who signs in through WorkOS accepts their invitation', function () {
