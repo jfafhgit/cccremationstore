@@ -3,12 +3,13 @@
 use App\Http\Controllers\Admin\EmergencyLoginController;
 use App\Http\Controllers\Portal\StaffSingleSignOnController;
 use App\Http\Middleware\ValidateWorkOSSession;
+use App\Http\Requests\AdminAuthenticationRequest;
 use App\Services\AdminSignIn;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Js;
-use Laravel\WorkOS\Http\Requests\AuthKitAuthenticationRequest;
 use Laravel\WorkOS\Http\Requests\AuthKitLoginRequest;
 use Laravel\WorkOS\Http\Requests\AuthKitLogoutRequest;
+use WorkOS\WorkOS;
 
 Route::middleware(['guest'])->group(function () {
     Route::get('login', function (AuthKitLoginRequest $request) {
@@ -24,12 +25,8 @@ Route::middleware(['guest'])->group(function () {
         return $request->redirect();
     })->name('login');
 
-    Route::get('authenticate', function (AuthKitAuthenticationRequest $request, AdminSignIn $adminSignIn) {
-        $user = $request->authenticate(
-            $adminSignIn->find(...),
-            $adminSignIn->create(...),
-            $adminSignIn->update(...),
-        );
+    Route::get('authenticate', function (AdminAuthenticationRequest $request, WorkOS $workOS, AdminSignIn $adminSignIn) {
+        $user = $request->signIn($workOS, $adminSignIn);
 
         return $user->isApproved()
             ? redirect()->intended(route('dashboard'))

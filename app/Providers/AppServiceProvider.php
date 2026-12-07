@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\WorkOS\WorkOS;
 use Livewire\Livewire;
+use WorkOS\WorkOS as WorkOSClient;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -21,7 +23,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Resolved from the container (rather than built inline) so tests can
+        // swap in an SDK whose HTTP calls never leave the process.
+        $this->app->bind(WorkOSClient::class, fn (): WorkOSClient => WorkOS::client());
     }
 
     /**

@@ -10,9 +10,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\WorkOS\User as WorkOSUser;
-use Laravel\WorkOS\WorkOS;
 use WorkOS\Exception\WorkOSException;
-use WorkOS\UserManagement;
+use WorkOS\Resource\UserManagementAuthenticationProvider;
+use WorkOS\WorkOS;
 
 /**
  * Staff sign-in through WorkOS. Every store is its own subdomain with its own
@@ -31,11 +31,9 @@ class StaffSingleSignOnController extends Controller
      * without asking, so "Use a different account" adds max_age=0, which
      * makes WorkOS ask them to sign in again.
      */
-    public function redirect(Request $request, UserManagement $userManagement, string $store): RedirectResponse
+    public function redirect(Request $request, WorkOS $workOS, string $store): RedirectResponse
     {
         $location = Store::active()->where('slug', $store)->firstOrFail();
-
-        WorkOS::configure();
 
         $state = Str::random(40);
 
@@ -44,16 +42,12 @@ class StaffSingleSignOnController extends Controller
             'store_id' => $location->id,
         ]);
 
-        $authorizationUrl = $userManagement->getAuthorizationUrl(
-            config('services.workos.staff_redirect_url') ?: route('staff-sso.callback'),
-            ['state' => $state],
-            UserManagement::AUTHORIZATION_PROVIDER_AUTHKIT,
+        $authorizationUrl = $workOS->userManagement()->getAuthorizationUrl(
+            redirectUri: config('services.workos.staff_redirect_url') ?: route('staff-sso.callback'),
+            maxAge: $request->boolean('switch_account') ? 0 : null,
+            provider: UserManagementAuthenticationProvider::Authkit,
+            state: $state,
         );
-
-        // The WorkOS SDK has no max_age argument, so it is appended here.
-        if ($request->boolean('switch_account')) {
-            $authorizationUrl .= '&max_age=0';
-        }
 
         return redirect()->away($authorizationUrl);
     }
@@ -63,10 +57,10 @@ class StaffSingleSignOnController extends Controller
      * started from, then hand them over to it. Anyone else goes back to that
      * location's sign-in page with an explanation.
      */
-    public function callback(Request $request, UserManagement $userManagement, StaffSignIn $staffSignIn): RedirectResponse
+    public function callback(Request $request, WorkOS $workOS, StaffSignIn $staffSignIn): RedirectResponse
     {
         $pending = $request->session()->pull(self::SESSION_KEY);
-        $returnedState = json_decode((string) $request->query('state'), true)['state'] ?? null;
+        $returnedState = $request->query('state');
 
         if (! is_array($pending) || ! is_string($returnedState) || ! hash_equals($pending['state'], $returnedState)) {
             abort(403);
@@ -74,12 +68,9 @@ class StaffSingleSignOnController extends Controller
 
         $location = Store::active()->findOrFail($pending['store_id']);
 
-        WorkOS::configure();
-
         try {
-            $authenticated = $userManagement->authenticateWithCode(
-                config('services.workos.client_id'),
-                (string) $request->query('code'),
+            $authenticated = $workOS->userManagement()->authenticateWithCode(
+                code: (string) $request->query('code'),
             );
         } catch (WorkOSException $exception) {
             report($exception);

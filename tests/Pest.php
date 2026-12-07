@@ -1,13 +1,15 @@
 <?php
 
 use App\Models\Store;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\URL;
 use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
 use Tests\TestCase;
-use WorkOS\Client as WorkOSClient;
-use WorkOS\RequestClient\RequestClientInterface;
+use WorkOS\WorkOS as WorkOSClient;
 
 /*
 |--------------------------------------------------------------------------
@@ -233,30 +235,29 @@ function fakeWorkOS(array $user = []): void
         'services.workos.redirect_url' => 'https://'.config('app.root_domain').'/authenticate',
     ]);
 
-    WorkOSClient::setRequestClient(new class($user) implements RequestClientInterface
-    {
-        /** @param array<string, mixed> $user */
-        public function __construct(private array $user) {}
+    $authenticateResponse = json_encode([
+        'user' => [
+            'object' => 'user',
+            'id' => 'user_workos_1',
+            'email' => 'pat@example.com',
+            'first_name' => 'Pat',
+            'last_name' => 'Doe',
+            'email_verified' => true,
+            'profile_picture_url' => null,
+            'created_at' => '2026-01-01T00:00:00.000Z',
+            'updated_at' => '2026-01-01T00:00:00.000Z',
+            ...$user,
+        ],
+        'organization_id' => null,
+        'access_token' => 'access-token',
+        'refresh_token' => 'refresh-token',
+    ]);
 
-        public function request($method, $url, ?array $headers = null, ?array $params = null)
-        {
-            return [json_encode([
-                'user' => [
-                    'object' => 'user',
-                    'id' => 'user_workos_1',
-                    'email' => 'pat@example.com',
-                    'first_name' => 'Pat',
-                    'last_name' => 'Doe',
-                    'email_verified' => true,
-                    'profile_picture_url' => null,
-                    ...$this->user,
-                ],
-                'organization_id' => null,
-                'access_token' => 'access-token',
-                'refresh_token' => 'refresh-token',
-            ]), [], 200];
-        }
-    });
+    app()->instance(WorkOSClient::class, new WorkOSClient(
+        apiKey: 'sk_test_workos',
+        clientId: 'client_test',
+        handler: HandlerStack::create(fn () => Create::promiseFor(new Response(200, [], $authenticateResponse))),
+    ));
 }
 
 function stripeEvent(string $type, string $account, array $object): array

@@ -233,12 +233,12 @@ class CheckoutService
             if ($intent->amount !== $order->total_cents
                 || $intent->application_fee_amount !== $order->platform_fee_cents
                 || $intent->receipt_email !== $order->purchaser_email
-                || ($intent->payment_method_types ?? self::PAYMENT_METHOD_TYPES) !== self::PAYMENT_METHOD_TYPES) {
+                || ($intent->allowed_payment_method_types ?? $intent->payment_method_types ?? self::PAYMENT_METHOD_TYPES) !== self::PAYMENT_METHOD_TYPES) {
                 $intent = $this->client()->paymentIntents->update($intent->id, [
                     'amount' => $order->total_cents,
                     'application_fee_amount' => $order->platform_fee_cents,
                     'receipt_email' => $order->purchaser_email,
-                    'payment_method_types' => self::PAYMENT_METHOD_TYPES,
+                    'allowed_payment_method_types' => self::PAYMENT_METHOD_TYPES,
                 ], ['stripe_account' => $order->stripe_account_id]);
             }
 
@@ -254,7 +254,7 @@ class CheckoutService
             'amount' => $order->total_cents,
             'currency' => $order->currency,
             'application_fee_amount' => $order->platform_fee_cents,
-            'payment_method_types' => self::PAYMENT_METHOD_TYPES,
+            'allowed_payment_method_types' => self::PAYMENT_METHOD_TYPES,
             'receipt_email' => $order->purchaser_email,
             'metadata' => [
                 'order_id' => (string) $order->id,

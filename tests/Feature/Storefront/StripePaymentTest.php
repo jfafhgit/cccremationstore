@@ -88,7 +88,7 @@ test('a new payment intent accepts cards only', function () {
     app(CheckoutService::class)->createPaymentIntent($this->order);
 
     $params = $this->stripe->intents['pi_0'];
-    expect($params['payment_method_types'])->toBe(['card'])
+    expect($params['allowed_payment_method_types'])->toBe(['card'])
         ->and($params)->not->toHaveKey('automatic_payment_methods');
 });
 
@@ -104,7 +104,7 @@ test('a payment intent started before cards-only is switched to cards only', fun
     app(CheckoutService::class)->createPaymentIntent($this->order);
 
     expect($this->stripe->updatesTo('pi_existing'))->toHaveCount(1)
-        ->and($this->stripe->intents['pi_existing']['payment_method_types'])->toBe(['card']);
+        ->and($this->stripe->intents['pi_existing']['allowed_payment_method_types'])->toBe(['card']);
 });
 
 test('a payment intent that already succeeded is never replaced with a new charge', function () {

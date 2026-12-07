@@ -23,7 +23,7 @@ function returnFromStaffSignIn(string $store): mixed
 
     return test()->get(route('staff-sso.callback', [
         'code' => 'authorization-code',
-        'state' => json_encode(['state' => Session::get('staff_sso.state')]),
+        'state' => Session::get('staff_sso.state'),
     ]));
 }
 
@@ -104,7 +104,7 @@ describe('store staff', function () {
     test('a callback without the state from this browser\'s sign-in is refused', function () {
         fakeWorkOS();
 
-        $this->get(route('staff-sso.callback', ['code' => 'authorization-code', 'state' => json_encode(['state' => 'forged'])]))
+        $this->get(route('staff-sso.callback', ['code' => 'authorization-code', 'state' => 'forged']))
             ->assertForbidden();
     });
 
