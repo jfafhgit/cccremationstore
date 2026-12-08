@@ -126,7 +126,7 @@ class Product extends Model
     {
         return $this->belongsToMany(Product::class, 'package_included_products', 'package_id', 'product_id')
             ->using(PackageInclusion::class)
-            ->withPivot('included_quantity', 'included_variant_id')
+            ->withPivot('included_quantity', 'included_variant_id', 'covers_any_option')
             ->withTimestamps();
     }
 

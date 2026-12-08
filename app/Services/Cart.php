@@ -749,15 +749,18 @@ class Cart
      * Record the option of a choose-one item the package includes, and select
      * it unless the customer already chose an option that costs more. With
      * no option set, the family picks any one and the package covers the
-     * lowest-priced option.
+     * lowest-priced option, or any option in full when it covers them all.
      */
     private function includeOption(Product $product): void
     {
         $option = $product->includedOption() ?? ($product->variants->count() === 1 ? $product->variants->first() : null);
+        $optionPrices = $product->variants->map(fn (ProductVariant $variant) => $product->optionPriceCents($variant));
 
-        $includedCents = $option
-            ? $product->optionPriceCents($option)
-            : $product->variants->min(fn (ProductVariant $variant) => $product->optionPriceCents($variant));
+        $includedCents = match (true) {
+            $option !== null => $product->optionPriceCents($option),
+            (bool) $product->pivot?->covers_any_option => $optionPrices->max(),
+            default => $optionPrices->min(),
+        };
 
         if ($includedCents === null) {
             return;

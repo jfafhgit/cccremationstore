@@ -181,6 +181,7 @@ class StoreDuplicator
                     $copiedProductIds[$included->id] => [
                         'included_quantity' => $included->pivot->included_quantity,
                         'included_variant_id' => $this->copiedVariantId($included, $copiedProductIds[$included->id]),
+                        'covers_any_option' => $included->pivot->covers_any_option,
                     ],
                 ])->all(),
             );

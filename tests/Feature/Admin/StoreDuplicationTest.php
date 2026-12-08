@@ -312,3 +312,14 @@ test('duplicated packages include the copy of a choose-one item option they incl
     expect($copiedVariantId)->toBe($copiedCare->variants()->where('name', 'Embalming')->sole()->id)
         ->and($copiedVariantId)->not->toBe($embalming->id);
 });
+
+test('duplicated packages keep covering every option of a choose-one item the family picks', function () {
+    $package = Product::factory()->for($this->source)->create(['name' => 'Standard']);
+    $services = Product::factory()->for($this->source)->category(ProductCategory::Choice)->create(['name' => 'Services']);
+    ProductVariant::factory()->for($services)->create(['name' => 'Viewing']);
+    $package->includedProducts()->attach($services->id, ['included_quantity' => 1, 'included_variant_id' => null, 'covers_any_option' => true]);
+
+    $duplicate = duplicateThroughAdmin($this->source);
+
+    expect($duplicate->products()->where('name', 'Standard')->sole()->includedProducts->sole()->pivot->covers_any_option)->toBeTrue();
+});

@@ -179,6 +179,36 @@ test('a package can include the family\'s choice of any option, covering the low
     expect($cart->selectedVariantId($handling->id))->toBe($pickUp->id);
 });
 
+test('a package can include the family\'s choice of any option, covering whichever one they pick in full', function () {
+    $services = Product::factory()->for($this->store)->category(ProductCategory::Choice)->create([
+        'name' => 'Services',
+        'price_cents' => 50000,
+        'is_required' => false,
+    ]);
+    $memorial = ProductVariant::factory()->for($services)->create(['name' => 'Memorial', 'price_delta_cents' => 0, 'sort_order' => 0]);
+    $viewing = ProductVariant::factory()->for($services)->create(['name' => 'Viewing', 'price_delta_cents' => 30000, 'sort_order' => 1]);
+    $this->standard->includedProducts()->attach($services->id, ['included_quantity' => 1, 'included_variant_id' => null, 'covers_any_option' => true]);
+
+    $component = addonsStepFor($this->standard);
+
+    expect((new Cart($this->store))->selectedVariantId($services->id))->toBeNull()
+        ->and($component->instance()->optionPriceLabel($services, $memorial))->toBe('Included')
+        ->and($component->instance()->optionPriceLabel($services, $viewing))->toBe('Included');
+
+    $cart = new Cart($this->store);
+
+    $cart->selectOption($services, $viewing);
+    expect($cart->lineTotalCents($cart->allLines()->get($services->id.'-'.$viewing->id)))->toBe(0);
+
+    $cart->selectOption($services, $memorial);
+    expect($cart->lineTotalCents($cart->allLines()->get($services->id.'-'.$memorial->id)))->toBe(0);
+
+    // A package that doesn't cover every option still charges the difference.
+    $cart->selectSlot($this->basic);
+    $cart->selectOption($services, $viewing);
+    expect($cart->lineTotalCents($cart->allLines()->get($services->id.'-'.$viewing->id)))->toBe(80000);
+});
+
 test('the package card lists the included option', function () {
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
         ->assertSee('Care of Deceased (Refrigeration)')

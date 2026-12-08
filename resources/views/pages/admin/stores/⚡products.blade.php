@@ -21,6 +21,9 @@ new class extends Component
     /** The included-option value for a choose-one item the family picks any option of. */
     private const CUSTOMERS_CHOICE = 'any';
 
+    /** The included-option value for a choose-one item the family picks any option of, each covered in full. */
+    private const CUSTOMERS_CHOICE_ALL_COVERED = 'any_covered';
+
     public Store $currentStore;
 
     public ?int $editingProductId = null;
@@ -273,7 +276,7 @@ new class extends Component
                 'quantity' => $included->pivot->included_quantity,
                 // A choose-one item with no option set lets the family pick any one.
                 'variant_id' => $included->category === ProductCategory::Choice
-                    ? ($included->pivot->included_variant_id ?? self::CUSTOMERS_CHOICE)
+                    ? ($included->pivot->included_variant_id ?? ($included->pivot->covers_any_option ? self::CUSTOMERS_CHOICE_ALL_COVERED : self::CUSTOMERS_CHOICE))
                     : null,
             ]])
             ->all();
@@ -319,7 +322,7 @@ new class extends Component
                 ? ["formIncludedProducts.{$includable->id}.variant_id" => [
                     "required_if_accepted:formIncludedProducts.{$includable->id}.included",
                     'nullable',
-                    Rule::in([...$includable->variants->pluck('id'), self::CUSTOMERS_CHOICE]),
+                    Rule::in([...$includable->variants->pluck('id'), self::CUSTOMERS_CHOICE, self::CUSTOMERS_CHOICE_ALL_COVERED]),
                 ]]
                 : ["formIncludedProducts.{$includable->id}.quantity" => ['nullable', 'integer', $includable->hasPerUnitPricing() ? 'min:0' : 'min:1', 'max:999']]
             )->all();
@@ -506,7 +509,7 @@ new class extends Component
      * The checked included products as sync() input, limited to this
      * store's includable products.
      *
-     * @return array<int, array{included_quantity: int}>
+     * @return array<int, array{included_quantity: int, included_variant_id: int|null, covers_any_option: bool}>
      */
     private function includedProductsToSync(): array
     {
@@ -516,8 +519,12 @@ new class extends Component
         return collect($this->formIncludedProducts)
             ->filter(fn (array $selection, int $productId) => ($selection['included'] ?? false) && $includableIds->contains($productId))
             ->map(fn (array $selection, int $productId) => $includable->firstWhere('id', $productId)->category === ProductCategory::Choice
-                ? ['included_quantity' => 1, 'included_variant_id' => $selection['variant_id'] === self::CUSTOMERS_CHOICE ? null : (int) $selection['variant_id']]
-                : ['included_quantity' => ($selection['quantity'] ?? '') === '' ? 1 : (int) $selection['quantity'], 'included_variant_id' => null])
+                ? [
+                    'included_quantity' => 1,
+                    'included_variant_id' => in_array($selection['variant_id'], [self::CUSTOMERS_CHOICE, self::CUSTOMERS_CHOICE_ALL_COVERED], true) ? null : (int) $selection['variant_id'],
+                    'covers_any_option' => $selection['variant_id'] === self::CUSTOMERS_CHOICE_ALL_COVERED,
+                ]
+                : ['included_quantity' => ($selection['quantity'] ?? '') === '' ? 1 : (int) $selection['quantity'], 'included_variant_id' => null, 'covers_any_option' => false])
             ->all();
     }
 
@@ -888,7 +895,7 @@ new class extends Component
                     <flux:heading size="sm" class="text-zinc-500">{{ __('Included add-ons, services & keepsakes') }}</flux:heading>
                     <p class="text-xs text-zinc-500">{{ __('Checked items are free with this package. The family can still add more at the regular price where quantity allows.') }}</p>
                     <p class="text-xs text-zinc-500">{{ __('For items with a base price plus a per-unit price, the package always covers the base price. Enter 0 to cover only the base price, so the family pays just the per-unit price (e.g. the death certificate service, then each certificate).') }}</p>
-                    <p class="text-xs text-zinc-500">{{ __("For a choose-one item, pick the option the package includes, or \"Family's choice\" to let the family pick any one of them (the package covers the lowest-priced option). Families can upgrade to options that cost more, paying the difference.") }}</p>
+                    <p class="text-xs text-zinc-500">{{ __("For a choose-one item, pick the option the package includes, or \"Family's choice\" to let the family pick any one of them (the package covers the lowest-priced option), or \"Family's choice, all included\" to cover whichever one they pick in full. Families can upgrade to options that cost more, paying the difference.") }}</p>
                     @forelse ($this->includableProducts() as $includable)
                         <div class="flex items-center justify-between gap-3" wire:key="includable-{{ $includable->id }}">
                             <flux:checkbox wire:model.live="formIncludedProducts.{{ $includable->id }}.included" :label="$includable->name.' ('.$includable->category->label().')'" />
@@ -898,6 +905,7 @@ new class extends Component
                                         <flux:select size="sm" wire:model="formIncludedProducts.{{ $includable->id }}.variant_id" class="w-44" :aria-label="__('Included option')">
                                             <option value="">{{ __('Choose the included option') }}</option>
                                             <option value="any">{{ __("Family's choice") }}</option>
+                                            <option value="any_covered">{{ __("Family's choice, all included") }}</option>
                                             @foreach ($includable->variants as $option)
                                                 <option value="{{ $option->id }}">{{ $option->name }}</option>
                                             @endforeach
