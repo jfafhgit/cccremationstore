@@ -357,7 +357,21 @@ new class extends Component
      */
     public function canToggleExtra(Product $product): bool
     {
-        return ! $this->hasOptions($product) && ! $product->is_required && $this->includedQuantity($product->id) === 0;
+        return ! $this->hasOptions($product)
+            && ! $product->is_required
+            && $this->includedQuantity($product->id) === 0
+            && ! $this->needsQuantityChoice($product);
+    }
+
+    /**
+     * Whether the package covers only this per-unit item's service fee (e.g.
+     * death certificates), so the family has to say how many units they
+     * need: its quantity selector is always shown, and they can't continue
+     * with none.
+     */
+    public function needsQuantityChoice(Product $product): bool
+    {
+        return $product->hasPerUnitPricing() && $this->includesBaseFee($product->id);
     }
 
     /**
@@ -846,18 +860,25 @@ new class extends Component
     /**
      * Required "choose one" items, and ones the package includes, need an
      * option before the customer moves on; an optional item left unanswered
-     * counts as "No thanks". Each missing item gets its own error.
+     * counts as "No thanks". A per-unit item whose service fee the package
+     * covers needs a quantity. Each missing item gets its own error.
      */
     public function goToKeepsakes(): void
     {
         $unanswered = $this->cart()->missingRequiredOptions();
+        $missingQuantities = $this->extras()->filter(fn (Product $product) => $this->needsQuantityChoice($product)
+            && (int) ($this->keepsakeQty[$product->id.'-0'] ?? 0) === 0);
 
-        if ($unanswered->isNotEmpty()) {
+        if ($unanswered->isNotEmpty() || $missingQuantities->isNotEmpty()) {
             foreach ($unanswered as $product) {
                 $this->addError("options.{$product->id}", __('Please choose an option for :name.', ['name' => $product->name]));
             }
 
-            $this->addError('options', trans_choice('Please make a selection for the item marked above to continue.|Please make a selection for each item marked above to continue.', $unanswered->count()));
+            foreach ($missingQuantities as $product) {
+                $this->addError("options.{$product->id}", __('Please choose how many :name you need.', ['name' => $product->name]));
+            }
+
+            $this->addError('options', trans_choice('Please make a selection for the item marked above to continue.|Please make a selection for each item marked above to continue.', $unanswered->count() + $missingQuantities->count()));
 
             return;
         }
@@ -1505,15 +1526,19 @@ new class extends Component
                                             @endunless
                                             <flux:error :name="'options.'.$product->id" class="pt-1" />
                                         </fieldset>
-                                    @elseif ($this->showsQuantitySelector($product) && $isSelected)
+                                    @elseif (($this->showsQuantitySelector($product) && $isSelected) || $this->needsQuantityChoice($product))
                                         @php($minimumQty = max($includedQty, $product->is_required ? 1 : 0))
                                         <div class="relative z-20 flex flex-wrap items-center justify-between gap-2 border-t border-brand-200 py-2 pr-3 pl-11">
+                                            @if ($this->needsQuantityChoice($product) && $qty === 0)
+                                                <p class="w-full text-sm font-medium text-brand-800">{{ __('How many do you need?') }}</p>
+                                            @endif
                                             <div class="flex items-center gap-2">
                                                 <button type="button" class="flex size-7 items-center justify-center rounded-full border border-zinc-300 bg-white text-sm disabled:opacity-40" wire:click="setKeepsakeQty({{ $product->id }}, null, {{ $qty - 1 }})" @disabled($qty <= $minimumQty) aria-label="{{ __('Decrease quantity of :name', ['name' => $product->name]) }}">&minus;</button>
                                                 <span class="w-6 text-center text-sm">{{ $qty }}</span>
                                                 <button type="button" class="flex size-7 items-center justify-center rounded-full border border-zinc-300 bg-white text-sm" wire:click="setKeepsakeQty({{ $product->id }}, null, {{ $qty + 1 }})" aria-label="{{ __('Increase quantity of :name', ['name' => $product->name]) }}">+</button>
                                             </div>
                                             <p class="text-sm font-semibold text-zinc-800">{{ __('Total') }}: {{ $this->extraTotal($product->id) }}</p>
+                                            <flux:error :name="'options.'.$product->id" class="w-full" />
                                         </div>
                                     @endif
                                 </div>

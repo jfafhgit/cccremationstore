@@ -398,3 +398,30 @@ test('the wizard and package card show when only the service fee is included', f
         ->call('goToAddons')
         ->assertSee('Service fee included, then $15.00 per copy');
 });
+
+test('when only the service fee is included the family must choose how many they need', function () {
+    $this->certificates->update(['allow_multiple_quantity' => true]);
+    $this->basic->includedProducts()->attach($this->certificates->id, ['included_quantity' => 0]);
+
+    $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+        ->call('selectPackage', $this->basic->id)
+        ->call('goToContainers')
+        ->call('goToAddons')
+        ->assertSee('How many do you need?')
+        ->assertSee('Increase quantity of Death certificates');
+
+    expect($component->instance()->canToggleExtra($this->certificates))->toBeFalse();
+
+    $component->call('goToKeepsakes')
+        ->assertHasErrors("options.{$this->certificates->id}")
+        ->assertSee('Please choose how many Death certificates you need.')
+        ->assertSet('step', 'addons')
+        ->call('setKeepsakeQty', $this->certificates->id, null, 3)
+        ->call('goToKeepsakes')
+        ->assertHasNoErrors()
+        ->assertSet('step', 'keepsakes');
+
+    $cart = new Cart($this->store);
+
+    expect($cart->lineTotalCents($cart->allLines()->get($this->certificatesKey)))->toBe(3 * 1500);
+});
