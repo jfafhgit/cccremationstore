@@ -49,6 +49,33 @@ test('price sort mode orders products from low to high', function () {
     expect($names)->toBe(['Cheap Urn', 'Expensive Urn']);
 });
 
+test('price sort mode orders products with the same price alphabetically', function () {
+    Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Walnut Urn', 'price_cents' => 10000]);
+    Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Pewter Urn', 'price_cents' => 20000]);
+    Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Brass Urn', 'price_cents' => 10000]);
+
+    $component = Livewire::test('pages::admin.stores.products', ['store' => $this->store])
+        ->set('sortModeChoice.urn', 'price');
+
+    $names = $component->instance()->products()->get(ProductCategory::Urn->value)->pluck('name')->all();
+
+    expect($names)->toBe(['Brass Urn', 'Walnut Urn', 'Pewter Urn']);
+});
+
+test('switching from price to custom mode keeps the price-then-name order', function () {
+    $walnut = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Walnut Urn', 'price_cents' => 10000]);
+    $pewter = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Pewter Urn', 'price_cents' => 20000]);
+    $brass = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Brass Urn', 'price_cents' => 10000]);
+
+    Livewire::test('pages::admin.stores.products', ['store' => $this->store])
+        ->set('sortModeChoice.urn', 'price')
+        ->set('sortModeChoice.urn', 'custom');
+
+    expect($brass->fresh()->sort_order)->toBe(0)
+        ->and($walnut->fresh()->sort_order)->toBe(1)
+        ->and($pewter->fresh()->sort_order)->toBe(2);
+});
+
 test('switching to custom mode snapshots the previous order into sort_order', function () {
     $walnut = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Walnut Urn', 'sort_order' => 5]);
     $brass = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['name' => 'Brass Urn', 'sort_order' => 1]);

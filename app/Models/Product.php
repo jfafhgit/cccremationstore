@@ -233,7 +233,7 @@ class Product extends Model
     {
         return match ($mode) {
             ProductSortMode::Name => $query->orderBy('name'),
-            ProductSortMode::Price => $query->orderBy('price_cents'),
+            ProductSortMode::Price => $query->orderBy('price_cents')->orderBy('name')->orderBy('id'),
             ProductSortMode::Created => $query->orderBy('created_at')->orderBy('id'),
             ProductSortMode::Custom => $query->orderBy('sort_order'),
         };
