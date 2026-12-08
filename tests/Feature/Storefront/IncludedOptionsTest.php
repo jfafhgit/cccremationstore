@@ -191,6 +191,11 @@ test('a package can include the family\'s choice of any option, covering whichev
 
     $component = addonsStepFor($this->standard);
 
+    expect($component->instance()->extras()->firstWhere('id', $services->id)?->variants->pluck('id')->all())
+        ->toBe([$memorial->id, $viewing->id]);
+
+    $component->assertSee('Memorial')->assertSee('Viewing');
+
     expect((new Cart($this->store))->selectedVariantId($services->id))->toBeNull()
         ->and($component->instance()->optionPriceLabel($services, $memorial))->toBe('Included')
         ->and($component->instance()->optionPriceLabel($services, $viewing))->toBe('Included');

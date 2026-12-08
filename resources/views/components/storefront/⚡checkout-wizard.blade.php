@@ -510,13 +510,14 @@ new class extends Component
     /**
      * When the package includes a choose-one item, offer only the options it
      * fully covers and the ones that cost more; with nothing else to choose,
-     * the item isn't shown at all (it's listed on the package instead).
+     * the item isn't shown at all (it's listed on the package instead). When
+     * the package leaves the choice to the family, every option is offered.
      */
     private function withUpgradesOnly(Product $product): ?Product
     {
         $creditCents = $this->cart()->packageOptionCreditCents($product->id);
 
-        if ($creditCents === null) {
+        if ($creditCents === null || $this->cart()->includedOptionId($product->id) === null) {
             return $product;
         }
 
