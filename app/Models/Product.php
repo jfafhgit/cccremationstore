@@ -143,35 +143,6 @@ class Product extends Model
     }
 
     /**
-     * For a package: everything it includes, the typed-in items alongside
-     * the active products it covers (with their quantity when more than
-     * one, or the option included for a choose-one item), in alphabetical order.
-     *
-     * @return array<int, string>
-     */
-    public function includedItemsList(): array
-    {
-        $includedProducts = $this->includedProducts
-            ->where('is_active', true)
-            ->reject(fn (Product $product) => $product->category === ProductCategory::Choice && $product->variants->isEmpty())
-            ->map(fn (Product $product) => match (true) {
-                $product->category === ProductCategory::Choice && $product->includedOption() !== null => "{$product->name} ({$product->includedOption()->name})",
-                // With no option set, the family picks any one of them.
-                $product->category === ProductCategory::Choice => "{$product->name} ({$product->variants->pluck('name')->join(', ', ' or ')})",
-                $product->pivot->included_quantity === 0 => __(':name (service fee)', ['name' => $product->name]),
-                $product->pivot->included_quantity > 1 => "{$product->name} ({$product->pivot->included_quantity})",
-                default => $product->name,
-            });
-
-        return collect($this->included_items ?? [])
-            ->concat($includedProducts)
-            ->unique(fn (string $item) => mb_strtolower($item))
-            ->sort(fn (string $first, string $second) => strnatcasecmp($first, $second))
-            ->values()
-            ->all();
-    }
-
-    /**
      * For a choose-one item loaded through a package's includedProducts: the
      * option the package includes, if it still exists.
      */

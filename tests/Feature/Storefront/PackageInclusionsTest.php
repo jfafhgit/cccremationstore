@@ -329,16 +329,13 @@ test('the addons step still shows an included item whose quantity can be changed
     expect((new Cart($this->store))->allLines()->get($this->certificatesKey)['quantity'])->toBe(2);
 });
 
-test('the package card lists its included products alongside its typed-in items alphabetically', function () {
+test('the package card lists only its "What\'s included" items, in the order entered', function () {
     $this->premium->update(['included_items' => ['Transportation', 'Cremation permit']]);
-    $inactive = Product::factory()->for($this->store)->category(ProductCategory::Addon)->create(['name' => 'Archived service', 'is_active' => false]);
-    $this->premium->includedProducts()->attach($inactive->id);
-
-    expect($this->premium->fresh()->includedItemsList())
-        ->toBe(['Cremation permit', 'Death certificates (2)', 'Memorial service', 'Transportation']);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->assertSeeInOrder(['Cremation permit', 'Death certificates (2)', 'Memorial service', 'Transportation']);
+        ->assertSeeInOrder(['Transportation', 'Cremation permit'])
+        ->assertDontSee('Death certificates (2)')
+        ->assertDontSee('Memorial service');
 });
 
 test('a package that includes a per-unit item with 0 units covers only its base fee', function () {
@@ -387,12 +384,11 @@ test('a base fee covered by a package is left off the cart and order instead of 
         ->and($certificatesItem->discountCents())->toBe(0);
 });
 
-test('the wizard and package card show when only the service fee is included', function () {
+test('the wizard shows when only the service fee is included', function () {
     $this->certificates->update(['allow_multiple_quantity' => true]);
     $this->basic->includedProducts()->attach($this->certificates->id, ['included_quantity' => 0]);
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->assertSee('Death certificates (service fee)')
         ->call('selectPackage', $this->basic->id)
         ->call('goToContainers')
         ->call('goToAddons')

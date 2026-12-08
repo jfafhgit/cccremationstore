@@ -149,9 +149,6 @@ test('a package can include the family\'s choice of any option, covering the low
     $courier = ProductVariant::factory()->for($handling)->create(['name' => 'Courier', 'price_delta_cents' => 2000, 'sort_order' => 2]);
     $this->standard->includedProducts()->attach($handling->id, ['included_quantity' => 1, 'included_variant_id' => null]);
 
-    Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->assertSee('Remains Handling (Pick up, Ship or Courier)');
-
     $component = addonsStepFor($this->standard);
 
     expect((new Cart($this->store))->selectedVariantId($handling->id))->toBeNull()
@@ -212,12 +209,6 @@ test('a package can include the family\'s choice of any option, covering whichev
     $cart->selectSlot($this->basic);
     $cart->selectOption($services, $viewing);
     expect($cart->lineTotalCents($cart->allLines()->get($services->id.'-'.$viewing->id)))->toBe(80000);
-});
-
-test('the package card lists the included option', function () {
-    Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->assertSee('Care of Deceased (Refrigeration)')
-        ->assertSee('Care of Deceased (Embalming)');
 });
 
 test('switching packages keeps an upgrade the family chose but drops an option the package chose', function () {

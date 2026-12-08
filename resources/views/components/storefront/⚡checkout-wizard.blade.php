@@ -140,7 +140,7 @@ new class extends Component
      */
     public function packages(): Collection
     {
-        $packages = $this->productsFor(ProductCategory::Package)->load('includedProducts.variants');
+        $packages = $this->productsFor(ProductCategory::Package);
 
         if (! $this->usesLocationPricing()) {
             return $packages;
@@ -1173,7 +1173,7 @@ new class extends Component
                                     @if ($product->description)
                                         <p class="mt-1 text-sm text-zinc-500">{{ $product->description }}</p>
                                     @endif
-                                    @if ($includedItems = $product->includedItemsList())
+                                    @if ($includedItems = $product->included_items)
                                         <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-zinc-600 marker:text-brand-600">
                                             @foreach ($includedItems as $item)
                                                 <li>{{ $item }}</li>
