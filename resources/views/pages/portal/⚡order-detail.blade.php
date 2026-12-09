@@ -50,7 +50,12 @@ new #[Layout('layouts::portal')] class extends Component
 
     <div class="mt-4 flex items-start justify-between">
         <div>
-            <flux:heading size="xl" class="font-serif">{{ __('Order :number', ['number' => $currentOrder->order_number]) }}</flux:heading>
+            <div class="flex items-center gap-2">
+                <flux:heading size="xl" class="font-serif">{{ __('Order :number', ['number' => $currentOrder->order_number]) }}</flux:heading>
+                @if ($currentOrder->isTest())
+                    <flux:badge color="amber">{{ __('Test order') }}</flux:badge>
+                @endif
+            </div>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 {{ __('Placed :date', ['date' => $currentOrder->created_at->format('F j, Y \a\t g:i A')]) }}
             </p>

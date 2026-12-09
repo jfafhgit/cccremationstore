@@ -69,7 +69,7 @@ new class extends Component
 
     public function stores(): Collection
     {
-        return Store::withCount(['products', 'orders'])->tap($this->applySearch(...))->latest()->get();
+        return Store::with('stripeAccounts')->withCount(['products', 'orders'])->tap($this->applySearch(...))->latest()->get();
     }
 
     /**
@@ -186,7 +186,7 @@ new class extends Component
                         </td>
                         <td class="px-4 py-3">
                             @if ($store->isStripeReady())
-                                <flux:badge color="green" size="sm">{{ __('Connected') }}</flux:badge>
+                                <flux:badge :color="$store->isTestMode() ? 'amber' : 'green'" size="sm">{{ $store->isTestMode() ? __('Test mode') : __('Live') }}</flux:badge>
                             @else
                                 <flux:badge color="zinc" size="sm">{{ __('Not connected') }}</flux:badge>
                             @endif

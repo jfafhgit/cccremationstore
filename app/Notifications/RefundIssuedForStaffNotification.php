@@ -33,7 +33,7 @@ class RefundIssuedForStaffNotification extends Notification implements ShouldQue
         $store = $order->store;
 
         return (new MailMessage)
-            ->subject("Refund issued on order {$order->order_number} — {$order->deceasedName()}")
+            ->subject($order->mailSubject("Refund issued on order {$order->order_number} — {$order->deceasedName()}"))
             ->markdown('mail.orders.refunded-for-staff', [
                 'frame' => $this->storeFrame(
                     $order,

@@ -38,7 +38,7 @@
                             @if ($isOwner)
                                 <flux:link :href="route('portal.payments')" wire:navigate>
                                     {{ __('Payments') }}
-                                    @unless ($store->isStripeReady())
+                                    @unless ($store->stripeAccountFor(\App\Enums\StripeMode::Live)->isReady())
                                         <span class="ml-1 inline-block size-2 rounded-full bg-red-500" aria-label="{{ __('Needs attention') }}"></span>
                                     @endunless
                                 </flux:link>

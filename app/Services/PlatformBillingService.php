@@ -15,26 +15,15 @@ use Stripe\Subscription;
  */
 class PlatformBillingService
 {
-    private ?StripeClient $client = null;
+    public function __construct(private readonly StripeClients $stripe) {}
 
     /**
-     * Built lazily so injecting this service never fails just because the
-     * platform's Stripe secret key isn't configured yet — only actually
-     * talking to Stripe does.
+     * Subscriptions are billed in the configured billing mode (live in
+     * production), whatever mode the store's own payments are in.
      */
     private function client(): StripeClient
     {
-        if (! $this->client) {
-            $secret = config('services.stripe.secret');
-
-            if (! is_string($secret) || $secret === '') {
-                throw new \RuntimeException('The platform Stripe secret key (STRIPE_SECRET_KEY) is not configured.');
-            }
-
-            $this->client = new StripeClient($secret);
-        }
-
-        return $this->client;
+        return $this->stripe->forBilling();
     }
 
     /**

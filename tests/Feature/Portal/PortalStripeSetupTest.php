@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\StoreUserRole;
+use App\Enums\StripeMode;
 use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use App\Models\StoreUser;
 use App\Models\User;
 use App\Notifications\StripeSetupRequestNotification;
@@ -12,7 +14,7 @@ use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
 
 beforeEach(function () {
-    config(['services.stripe.secret' => 'sk_test_fake']);
+    config(['services.stripe.test.secret' => 'sk_test_fake', 'services.stripe.live.secret' => 'sk_live_fake']);
 
     $this->stripe = new class implements ClientInterface
     {
@@ -64,7 +66,8 @@ test('the owner connects stripe from the portal with their own email pre-filled'
 
     expect($createAccount['params']['email'])->toBe('owner@example.com')
         ->and($accountLink['params']['return_url'])->toBe(route('portal.payments', ['stripe' => 'return']))
-        ->and($this->store->fresh()->stripe_account_id)->toBe('acct_new');
+        ->and($this->store->stripeAccountFor(StripeMode::Live)->stripe_account_id)->toBe('acct_new')
+        ->and($this->store->stripeAccountFor(StripeMode::Test)->exists)->toBeFalse();
 });
 
 test('staff who are not the owner cannot start stripe setup', function () {
@@ -86,13 +89,14 @@ test('an owner of a different location cannot start stripe setup here', function
 
 test('returning from stripe records the account status', function () {
     Auth::guard('store')->login($this->owner);
-    $this->store->forceFill(['stripe_account_id' => 'acct_new'])->save();
+    StoreStripeAccount::factory()->live()->unfinished()->for($this->store)->create(['stripe_account_id' => 'acct_new']);
 
     Livewire::withQueryParams(['stripe' => 'return'])
         ->test('pages::portal.payments')
-        ->assertSee('Connected & accepting payments');
+        ->assertSee('Connected')
+        ->assertSee('Your storefront is in test mode');
 
-    expect($this->store->fresh()->isStripeReady())->toBeTrue();
+    expect($this->store->stripeAccountFor(StripeMode::Live)->isReady())->toBeTrue();
 });
 
 describe('admin asking the owner to connect stripe', function () {

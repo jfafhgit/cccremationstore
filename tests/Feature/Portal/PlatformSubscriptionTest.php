@@ -88,9 +88,9 @@ function fakeStripeBilling(): object
 
 beforeEach(function () {
     config([
-        'services.stripe.secret' => 'sk_test_fake',
-        'services.stripe.webhook_secret' => null,
-        'services.stripe.platform_webhook_secret' => null,
+        'services.stripe.test.secret' => 'sk_test_fake',
+        'services.stripe.test.webhook_secret' => null,
+        'services.stripe.test.platform_webhook_secret' => null,
     ]);
 
     $this->stripe = fakeStripeBilling();

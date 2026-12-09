@@ -44,6 +44,9 @@ new #[Layout('layouts::portal')] class extends Component
                             <flux:link :href="route('portal.order-detail', ['order' => $order->id])" wire:navigate class="font-medium">
                                 {{ $order->order_number }}
                             </flux:link>
+                            @if ($order->isTest())
+                                <flux:badge size="sm" color="amber" class="ml-1">{{ __('Test') }}</flux:badge>
+                            @endif
                         </td>
                         <td class="px-4 py-3">{{ $order->deceasedName() ?: '—' }}</td>
                         <td class="px-4 py-3">{{ $order->purchaserName() ?: '—' }}</td>

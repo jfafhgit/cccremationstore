@@ -10,6 +10,7 @@ use App\Enums\StorePath;
 use App\Enums\StoreSaleType;
 use App\Enums\StoreStatus;
 use App\Enums\StoreUserRole;
+use App\Enums\StripeMode;
 use App\Services\BrandPalette;
 use Database\Factories\StoreFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -30,6 +31,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string $name
  * @property string $slug
  * @property StoreStatus $status
+ * @property StripeMode $stripe_mode
  * @property CatalogCopyStatus|null $catalog_copy_status
  * @property StoreSaleType $sale_type
  * @property StorePath $checkout_path
@@ -58,11 +60,6 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $brand_logo_path
  * @property string|null $general_price_list_path
  * @property string|null $vital_statistics_url
- * @property string|null $stripe_account_id
- * @property bool $stripe_details_submitted
- * @property bool $stripe_charges_enabled
- * @property bool $stripe_payouts_enabled
- * @property string|null $stripe_payment_method_domain
  * @property int $platform_fee_bps
  * @property PlatformFeeModel $platform_fee_model
  * @property int $platform_fee_flat_cents
@@ -86,6 +83,7 @@ class Store extends Model
     public const BRAND_COLOR_PATTERN = '/^#[0-9a-fA-F]{6}$/';
 
     protected $attributes = [
+        'stripe_mode' => 'test',
         'sale_type' => 'at_need',
         'checkout_path' => 'packages',
         'requires_container' => false,
@@ -156,6 +154,7 @@ class Store extends Model
     {
         return [
             'status' => StoreStatus::class,
+            'stripe_mode' => StripeMode::class,
             'catalog_copy_status' => CatalogCopyStatus::class,
             'sale_type' => StoreSaleType::class,
             'checkout_path' => StorePath::class,
@@ -174,9 +173,6 @@ class Store extends Model
             'preselect_away_from_home_protection' => 'boolean',
             'suggests_package_savings' => 'boolean',
             'location_pricing_enabled' => 'boolean',
-            'stripe_details_submitted' => 'boolean',
-            'stripe_charges_enabled' => 'boolean',
-            'stripe_payouts_enabled' => 'boolean',
             'platform_fee_bps' => 'integer',
             'platform_fee_model' => PlatformFeeModel::class,
             'platform_fee_flat_cents' => 'integer',
@@ -486,9 +482,43 @@ class Store extends Model
         return $this->checkout_path === StorePath::ALaCarte;
     }
 
+    /**
+     * @return HasMany<StoreStripeAccount, $this>
+     */
+    public function stripeAccounts(): HasMany
+    {
+        return $this->hasMany(StoreStripeAccount::class);
+    }
+
+    /**
+     * The store's Stripe account in the given mode, or a new unsaved one
+     * when it hasn't connected one in that mode yet.
+     */
+    public function stripeAccountFor(StripeMode $mode): StoreStripeAccount
+    {
+        $account = $this->relationLoaded('stripeAccounts')
+            ? $this->stripeAccounts->first(fn (StoreStripeAccount $account): bool => $account->mode === $mode)
+            : $this->stripeAccounts()->where('mode', $mode)->first();
+
+        return $account ?? new StoreStripeAccount(['store_id' => $this->id, 'mode' => $mode]);
+    }
+
+    /**
+     * The Stripe account payments go to right now, for the store's mode.
+     */
+    public function stripeAccount(): StoreStripeAccount
+    {
+        return $this->stripeAccountFor($this->stripe_mode);
+    }
+
     public function isStripeReady(): bool
     {
-        return $this->stripe_account_id !== null && $this->stripe_charges_enabled;
+        return $this->stripeAccount()->isReady();
+    }
+
+    public function isTestMode(): bool
+    {
+        return $this->stripe_mode === StripeMode::Test;
     }
 
     /**

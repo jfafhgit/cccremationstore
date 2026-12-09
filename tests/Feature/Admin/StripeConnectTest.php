@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\StripeMode;
 use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use App\Models\User;
 use App\Services\StripeConnectService;
 use Livewire\Livewire;
@@ -8,7 +10,10 @@ use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
 
 beforeEach(function () {
-    config(['services.stripe.secret' => 'sk_test_fake']);
+    config([
+        'services.stripe.test.secret' => 'sk_test_fake',
+        'services.stripe.live.secret' => 'sk_live_fake',
+    ]);
 
     $this->actingAs(User::factory()->create());
 
@@ -24,8 +29,17 @@ beforeEach(function () {
             'payouts_enabled' => false,
         ];
 
+        /** @var array<int, string> the secret key each request was made with */
+        public array $keysUsed = [];
+
         public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null)
         {
+            foreach ($headers as $header) {
+                if (str_starts_with($header, 'Authorization: Bearer ')) {
+                    $this->keysUsed[] = substr($header, strlen('Authorization: Bearer '));
+                }
+            }
+
             if ($this->account === null) {
                 return [json_encode(['error' => [
                     'type' => 'invalid_request_error',
@@ -45,69 +59,104 @@ afterEach(function () {
     ApiRequestor::setHttpClient(null);
 });
 
-test('creating a connected account saves its id on the store', function () {
+test('creating a connected account saves it as the store\'s account for that mode, using that mode\'s keys', function (StripeMode $mode, string $expectedKey) {
     $store = Store::factory()->create();
 
-    app(StripeConnectService::class)->ensureAccount($store);
+    app(StripeConnectService::class)->ensureAccount($store, $mode);
 
-    expect($store->fresh()->stripe_account_id)->toBe('acct_test123');
-});
+    expect($store->stripeAccountFor($mode)->stripe_account_id)->toBe('acct_test123')
+        ->and($this->stripeAccount->keysUsed)->toBe([$expectedKey]);
+})->with([
+    'test' => [StripeMode::Test, 'sk_test_fake'],
+    'live' => [StripeMode::Live, 'sk_live_fake'],
+]);
 
-test('syncing account status saves the capability flags on the store', function () {
-    $store = Store::factory()->stripeConnected()->create([
+test('syncing account status saves the capability flags on the account', function () {
+    $account = StoreStripeAccount::factory()->create([
         'stripe_charges_enabled' => false,
         'stripe_payouts_enabled' => true,
     ]);
 
-    app(StripeConnectService::class)->syncAccountStatus($store);
+    app(StripeConnectService::class)->syncAccountStatus($account);
 
-    $store->refresh();
-    expect($store->stripe_charges_enabled)->toBeTrue()
-        ->and($store->stripe_payouts_enabled)->toBeFalse()
-        ->and($store->isStripeReady())->toBeTrue();
+    $account->refresh();
+    expect($account->stripe_charges_enabled)->toBeTrue()
+        ->and($account->stripe_payouts_enabled)->toBeFalse()
+        ->and($account->store->isStripeReady())->toBeTrue();
 });
 
 test('an admin can start over when stripe onboarding was never finished', function () {
     $this->stripeAccount->account = [...$this->stripeAccount->account, 'details_submitted' => false, 'charges_enabled' => false];
-    $store = Store::factory()->create(['stripe_account_id' => 'acct_test123']);
+    $account = StoreStripeAccount::factory()->unfinished()->create(['stripe_account_id' => 'acct_test123']);
 
-    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+    Livewire::test('pages::admin.stores.show', ['store' => $account->store_id])
         ->assertSee('Start over')
-        ->call('resetStripeConnection')
+        ->call('resetStripeConnection', 'test')
         ->assertDontSee('Start over');
 
-    expect($store->fresh()->stripe_account_id)->toBeNull();
+    expect($account->fresh()->stripe_account_id)->toBeNull();
 });
 
 test('starting over works when the account was already deleted in stripe', function () {
     $this->stripeAccount->account = null;
-    $store = Store::factory()->create(['stripe_account_id' => 'acct_test123']);
+    $account = StoreStripeAccount::factory()->unfinished()->create(['stripe_account_id' => 'acct_test123']);
 
-    app(StripeConnectService::class)->resetUnfinishedAccount($store);
+    app(StripeConnectService::class)->resetUnfinishedAccount($account->store, StripeMode::Test);
 
-    expect($store->fresh()->stripe_account_id)->toBeNull();
+    expect($account->fresh()->stripe_account_id)->toBeNull();
 });
 
 test('starting over forgets the wallet domain registered with the old account', function () {
     $this->stripeAccount->account = null;
-    $store = Store::factory()->create([
+    $account = StoreStripeAccount::factory()->unfinished()->create([
         'stripe_account_id' => 'acct_test123',
         'stripe_payment_method_domain' => 'riverside.example.com',
     ]);
 
-    app(StripeConnectService::class)->resetUnfinishedAccount($store);
+    app(StripeConnectService::class)->resetUnfinishedAccount($account->store, StripeMode::Test);
 
-    expect($store->fresh()->stripe_payment_method_domain)->toBeNull();
+    expect($account->fresh()->stripe_payment_method_domain)->toBeNull();
 });
 
 test('an onboarded stripe account cannot be reset even if the store has not synced yet', function () {
-    // Stripe says onboarding is done, but the store's cached flags are stale.
-    $store = Store::factory()->create(['stripe_account_id' => 'acct_test123']);
+    // Stripe says onboarding is done, but the account's cached flags are stale.
+    $account = StoreStripeAccount::factory()->unfinished()->create(['stripe_account_id' => 'acct_test123']);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $account->store_id])
+        ->call('resetStripeConnection', 'test');
+
+    $account->refresh();
+    expect($account->stripe_account_id)->toBe('acct_test123')
+        ->and($account->stripe_details_submitted)->toBeTrue();
+});
+
+test('a new store starts in test mode', function () {
+    expect(Store::factory()->create()->stripe_mode)->toBe(StripeMode::Test);
+});
+
+test('a store cannot go live until its live account can take payments', function () {
+    $store = Store::factory()->stripeConnected()->create();
+    StoreStripeAccount::factory()->live()->unfinished()->for($store)->create();
 
     Livewire::test('pages::admin.stores.show', ['store' => $store->id])
-        ->call('resetStripeConnection');
+        ->assertDontSeeHtml("switchStripeMode('live')")
+        ->call('switchStripeMode', 'live');
 
-    $store->refresh();
-    expect($store->stripe_account_id)->toBe('acct_test123')
-        ->and($store->stripe_details_submitted)->toBeTrue();
+    expect($store->fresh()->stripe_mode)->toBe(StripeMode::Test);
+});
+
+test('a store with a ready live account can go live and switch back to test', function () {
+    $store = Store::factory()->stripeConnected()->create();
+    $liveAccount = StoreStripeAccount::factory()->live()->for($store)->create();
+
+    $component = Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->assertSeeHtml("switchStripeMode('live')")
+        ->call('switchStripeMode', 'live');
+
+    expect($store->fresh()->stripe_mode)->toBe(StripeMode::Live)
+        ->and($store->fresh()->stripeAccount()->is($liveAccount))->toBeTrue();
+
+    $component->call('switchStripeMode', 'test');
+
+    expect($store->fresh()->stripe_mode)->toBe(StripeMode::Test);
 });

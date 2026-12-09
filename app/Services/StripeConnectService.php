@@ -2,56 +2,41 @@
 
 namespace App\Services;
 
+use App\Enums\StripeMode;
 use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use Illuminate\Support\Facades\Log;
 use Stripe\Account;
 use Stripe\AccountLink;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\InvalidRequestException;
-use Stripe\StripeClient;
 
 /**
  * Handles onboarding each funeral home's own Stripe Connect (Standard)
- * account. Money for that store's orders is charged directly onto this
- * account (a "direct charge"), with an application fee sent to the
- * platform account — see CheckoutService.
+ * account, one per mode: a test account to try the storefront with, and a
+ * live one for real payments. Money for that store's orders is charged
+ * directly onto the account for the store's current mode (a "direct
+ * charge"), with an application fee sent to the platform account — see
+ * CheckoutService.
  */
 class StripeConnectService
 {
-    private ?StripeClient $client = null;
+    public function __construct(private readonly StripeClients $stripe) {}
 
     /**
-     * Built lazily so injecting this service never fails just because the
-     * platform's Stripe secret key isn't configured yet — only actually
-     * talking to Stripe does.
+     * Ensure the store has a Stripe Connect account in this mode, creating
+     * one if needed. The email pre-fills Stripe's form; it defaults to the
+     * store's contact email, but an owner onboarding themselves passes their own.
      */
-    public function client(): StripeClient
+    public function ensureAccount(Store $store, StripeMode $mode, ?string $email = null): StoreStripeAccount
     {
-        if (! $this->client) {
-            $secret = config('services.stripe.secret');
+        $account = $store->stripeAccountFor($mode);
 
-            if (! is_string($secret) || $secret === '') {
-                throw new \RuntimeException('The platform Stripe secret key (STRIPE_SECRET_KEY) is not configured.');
-            }
-
-            $this->client = new StripeClient($secret);
+        if ($account->stripe_account_id) {
+            return $account;
         }
 
-        return $this->client;
-    }
-
-    /**
-     * Ensure the store has a Stripe Connect account, creating one if needed.
-     * The email pre-fills Stripe's form; it defaults to the store's contact
-     * email, but an owner onboarding themselves passes their own.
-     */
-    public function ensureAccount(Store $store, ?string $email = null): Store
-    {
-        if ($store->stripe_account_id) {
-            return $store;
-        }
-
-        $account = $this->client()->accounts->create([
+        $stripeAccount = $this->stripe->for($mode)->accounts->create([
             'type' => 'standard',
             'email' => $email ?? $store->contact_email,
             'business_type' => 'company',
@@ -64,30 +49,31 @@ class StripeConnectService
             ],
         ]);
 
-        $store->forceFill(['stripe_account_id' => $account->id])->save();
+        $account->forceFill(['stripe_account_id' => $stripeAccount->id])->save();
+        $store->unsetRelation('stripeAccounts');
 
-        return $store->fresh();
+        return $account;
     }
 
-    public function createOnboardingLink(Store $store, string $returnUrl, string $refreshUrl, ?string $email = null): AccountLink
+    public function createOnboardingLink(Store $store, StripeMode $mode, string $returnUrl, string $refreshUrl, ?string $email = null): AccountLink
     {
-        $store = $this->ensureAccount($store, $email);
+        $account = $this->ensureAccount($store, $mode, $email);
 
-        return $this->client()->accountLinks->create([
-            'account' => $store->stripe_account_id,
+        return $this->stripe->for($mode)->accountLinks->create([
+            'account' => $account->stripe_account_id,
             'return_url' => $returnUrl,
             'refresh_url' => $refreshUrl,
             'type' => 'account_onboarding',
         ]);
     }
 
-    public function retrieveAccount(Store $store): ?Account
+    public function retrieveAccount(StoreStripeAccount $account): ?Account
     {
-        if (! $store->stripe_account_id) {
+        if (! $account->stripe_account_id) {
             return null;
         }
 
-        return $this->client()->accounts->retrieve($store->stripe_account_id);
+        return $this->stripe->for($account->mode)->accounts->retrieve($account->stripe_account_id);
     }
 
     /**
@@ -98,10 +84,12 @@ class StripeConnectService
      * first and refuses once details have been submitted, since that account
      * may already be the merchant's real one.
      */
-    public function resetUnfinishedAccount(Store $store): Store
+    public function resetUnfinishedAccount(Store $store, StripeMode $mode): StoreStripeAccount
     {
+        $account = $store->stripeAccountFor($mode);
+
         try {
-            $store = $this->syncAccountStatus($store);
+            $account = $this->syncAccountStatus($account);
         } catch (InvalidRequestException $e) {
             // Already deleted from the Stripe dashboard — nothing to protect.
             if ($e->getStripeCode() !== 'resource_missing') {
@@ -109,81 +97,102 @@ class StripeConnectService
             }
         }
 
-        if ($store->stripe_details_submitted) {
+        if ($account->stripe_details_submitted) {
             throw new \RuntimeException('This Stripe account has already been onboarded and cannot be reset.');
         }
 
-        $store->forceFill([
-            'stripe_account_id' => null,
-            'stripe_details_submitted' => false,
-            'stripe_charges_enabled' => false,
-            'stripe_payouts_enabled' => false,
-            // Registered with the old account, so the new one must register it again.
-            'stripe_payment_method_domain' => null,
-        ])->save();
-
-        return $store->fresh();
-    }
-
-    /**
-     * Refresh the store's cached Stripe account status. Call this after the
-     * merchant returns from onboarding, and from the account.updated webhook.
-     */
-    public function syncAccountStatus(Store $store): Store
-    {
-        $account = $this->retrieveAccount($store);
-
-        if (! $account) {
-            return $store;
+        if ($account->exists) {
+            $account->forceFill([
+                'stripe_account_id' => null,
+                'stripe_details_submitted' => false,
+                'stripe_charges_enabled' => false,
+                'stripe_payouts_enabled' => false,
+                // Registered with the old account, so the new one must register it again.
+                'stripe_payment_method_domain' => null,
+            ])->save();
         }
 
-        $store->forceFill([
-            'stripe_details_submitted' => (bool) $account->details_submitted,
-            'stripe_charges_enabled' => (bool) $account->charges_enabled,
-            'stripe_payouts_enabled' => (bool) $account->payouts_enabled,
-        ])->save();
+        $store->unsetRelation('stripeAccounts');
 
-        return $this->ensurePaymentMethodDomain($store->fresh());
+        return $account;
     }
 
     /**
-     * Register the storefront's domain with the store's own Stripe account,
+     * Refresh the account's cached status. Call this after the merchant
+     * returns from onboarding, and from the account.updated webhook.
+     */
+    public function syncAccountStatus(StoreStripeAccount $account): StoreStripeAccount
+    {
+        $stripeAccount = $this->retrieveAccount($account);
+
+        if (! $stripeAccount) {
+            return $account;
+        }
+
+        $account->forceFill([
+            'stripe_details_submitted' => (bool) $stripeAccount->details_submitted,
+            'stripe_charges_enabled' => (bool) $stripeAccount->charges_enabled,
+            'stripe_payouts_enabled' => (bool) $stripeAccount->payouts_enabled,
+        ])->save();
+
+        return $this->ensurePaymentMethodDomain($account);
+    }
+
+    /**
+     * Move the store's payments to the other mode. Going live needs a live
+     * account Stripe allows to take payments, so a live store always has one.
+     */
+    public function switchMode(Store $store, StripeMode $mode): Store
+    {
+        if ($mode === StripeMode::Live && ! $store->stripeAccountFor(StripeMode::Live)->isReady()) {
+            throw new \RuntimeException('Connect a live Stripe account that can take payments before going live.');
+        }
+
+        $store->forceFill(['stripe_mode' => $mode])->save();
+
+        return $store;
+    }
+
+    /**
+     * Register the storefront's domain with the store's Stripe account,
      * which Stripe requires (per domain, per account, for direct charges)
      * before Apple Pay and Google Pay can appear in the Payment Element.
-     * Remembered on the store, so it runs once per domain — and again after
+     * Remembered on the account, so it runs once per domain — and again after
      * a subdomain change. A failure is logged rather than thrown: card
      * payments still work without it, just without the wallets.
      */
-    public function ensurePaymentMethodDomain(Store $store): Store
+    public function ensurePaymentMethodDomain(StoreStripeAccount $account): StoreStripeAccount
     {
-        $domain = $store->storefrontDomain();
+        $domain = $account->store->storefrontDomain();
 
-        if (! $store->stripe_account_id || ! $store->stripe_charges_enabled || $store->stripe_payment_method_domain === $domain) {
-            return $store;
+        if (! $account->isReady() || $account->stripe_payment_method_domain === $domain) {
+            return $account;
         }
 
-        $options = ['stripe_account' => $store->stripe_account_id];
+        $options = ['stripe_account' => $account->stripe_account_id];
 
         try {
-            $existing = $this->client()->paymentMethodDomains->all(['domain_name' => $domain, 'limit' => 1], $options)->data[0] ?? null;
+            $client = $this->stripe->for($account->mode);
+            $existing = $client->paymentMethodDomains->all(['domain_name' => $domain, 'limit' => 1], $options)->data[0] ?? null;
 
             if (! $existing) {
-                $this->client()->paymentMethodDomains->create(['domain_name' => $domain], $options);
+                $client->paymentMethodDomains->create(['domain_name' => $domain], $options);
             } elseif (! $existing->enabled) {
-                $this->client()->paymentMethodDomains->update($existing->id, ['enabled' => true], $options);
+                $client->paymentMethodDomains->update($existing->id, ['enabled' => true], $options);
             }
         } catch (ApiErrorException|\RuntimeException $e) {
             Log::warning('Could not register the storefront domain for Apple Pay / Google Pay.', [
-                'store_id' => $store->id,
+                'store_id' => $account->store_id,
+                'mode' => $account->mode->value,
                 'domain' => $domain,
                 'error' => $e->getMessage(),
             ]);
 
-            return $store;
+            return $account;
         }
 
-        $store->forceFill(['stripe_payment_method_domain' => $domain])->save();
+        $account->forceFill(['stripe_payment_method_domain' => $domain])->save();
 
-        return $store;
+        return $account;
     }
 }

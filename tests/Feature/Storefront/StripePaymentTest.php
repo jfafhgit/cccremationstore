@@ -3,23 +3,26 @@
 use App\Enums\OrderStatus;
 use App\Enums\ProductCategory;
 use App\Enums\StoreUserRole;
+use App\Enums\StripeMode;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use App\Models\StoreUser;
 use App\Notifications\NewOrderNotification;
 use App\Notifications\OrderPaidNotification;
 use App\Notifications\RefundIssuedNotification;
 use App\Services\Cart;
 use App\Services\CheckoutService;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Stripe\ApiRequestor;
 
 beforeEach(function () {
     config([
-        'services.stripe.secret' => 'sk_test_fake',
-        'services.stripe.webhook_secret' => null,
+        'services.stripe.test.secret' => 'sk_test_fake',
+        'services.stripe.test.webhook_secret' => null,
     ]);
 
     Notification::fake();
@@ -29,9 +32,9 @@ beforeEach(function () {
     $this->store = Store::factory()->stripeConnected()->create();
     actingAsTenant($this->store);
 
-    $this->order = Order::factory()->for($this->store)->create([
+    $this->order = Order::factory()->for($this->store)->test()->create([
         'total_cents' => 150000,
-        'stripe_account_id' => $this->store->stripe_account_id,
+        'stripe_account_id' => $this->store->stripeAccount()->stripe_account_id,
         'stripe_payment_intent_id' => 'pi_existing',
     ]);
 });
@@ -162,7 +165,7 @@ test('a payment smaller than the order total does not mark the order paid', func
 test('the payment succeeded webhook marks the order paid only once', function () {
     $this->stripe->intent('pi_existing', ['status' => 'succeeded', 'amount' => 150000, 'amount_received' => 150000]);
 
-    $event = stripeEvent('payment_intent.succeeded', $this->store->stripe_account_id, $this->stripe->intents['pi_existing']);
+    $event = stripeEvent('payment_intent.succeeded', $this->store->stripeAccount()->stripe_account_id, $this->stripe->intents['pi_existing']);
 
     $this->postJson(route('stripe.webhook'), $event)->assertOk();
     $this->postJson(route('stripe.webhook'), $event)->assertOk();
@@ -219,7 +222,7 @@ test('the contact email never gets order alerts', function () {
 test('the webhook re-checks the payment with stripe rather than trusting the payload', function () {
     $this->stripe->intent('pi_existing', ['status' => 'requires_payment_method', 'amount' => 150000]);
 
-    $forged = stripeEvent('payment_intent.succeeded', $this->store->stripe_account_id, [
+    $forged = stripeEvent('payment_intent.succeeded', $this->store->stripeAccount()->stripe_account_id, [
         'id' => 'pi_existing',
         'object' => 'payment_intent',
         'status' => 'succeeded',
@@ -242,7 +245,7 @@ test('the webhook ignores payment events from a different connected account', fu
 test('the webhook rejects unsigned events outside local development', function () {
     app()->detectEnvironment(fn (): string => 'production');
 
-    $this->postJson(route('stripe.webhook'), stripeEvent('payment_intent.succeeded', $this->store->stripe_account_id, ['id' => 'pi_existing', 'object' => 'payment_intent']))
+    $this->postJson(route('stripe.webhook'), stripeEvent('payment_intent.succeeded', $this->store->stripeAccount()->stripe_account_id, ['id' => 'pi_existing', 'object' => 'payment_intent']))
         ->assertServerError();
 
     expect($this->stripe->requests)->toBeEmpty();
@@ -252,7 +255,7 @@ test('refunds from the stripe dashboard are recorded, and a full one marks the o
     $this->order->update(['status' => OrderStatus::Paid, 'paid_at' => now()]);
     $this->stripe->refund('re_dashboard', 'pi_existing', $refundedCents);
 
-    $this->postJson(route('stripe.webhook'), stripeEvent('charge.refunded', $this->store->stripe_account_id, [
+    $this->postJson(route('stripe.webhook'), stripeEvent('charge.refunded', $this->store->stripeAccount()->stripe_account_id, [
         'id' => 'ch_test',
         'object' => 'charge',
         'payment_intent' => 'pi_existing',
@@ -276,7 +279,7 @@ test('a refund that later fails no longer counts against the order', function ()
     $this->order->update(['status' => OrderStatus::Paid, 'paid_at' => now()]);
     $this->stripe->refund('re_dashboard', 'pi_existing', 50000, 'failed');
 
-    $this->postJson(route('stripe.webhook'), stripeEvent('charge.refund.updated', $this->store->stripe_account_id, [
+    $this->postJson(route('stripe.webhook'), stripeEvent('charge.refund.updated', $this->store->stripeAccount()->stripe_account_id, [
         'id' => 're_dashboard',
         'object' => 'refund',
         'payment_intent' => 'pi_existing',
@@ -338,4 +341,88 @@ test('the payment step summary leaves out the family provided container and the 
         ->assertDontSee('No Burial');
 
     expect((new Cart($this->store))->allLines()->keys()->all())->toContain('container', 'urn_vault');
+});
+
+/**
+ * Walks the wizard from a package to the payment step and returns the order it created.
+ */
+function checkoutToPayment(Store $store): array
+{
+    $package = Product::factory()->for($store)->category(ProductCategory::Package)->create(['price_cents' => 100000]);
+
+    $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
+    $component->call('selectPackage', $package->id);
+    $component->call('goToContainers');
+    $component->call('goToAddons');
+    $component->call('goToKeepsakes');
+    $component->call('goToDetails');
+    $component
+        ->set('deceasedFirstName', 'Pat')
+        ->set('deceasedLastName', 'Rivera')
+        ->set('relationshipToDeceased', 'Adult child')
+        ->set('purchaserFirstName', 'Sam')
+        ->set('purchaserLastName', 'Rivera')
+        ->set('purchaserEmail', 'sam@example.com')
+        ->set('purchaserPhone', '555-0100');
+    $component->call('submitDetails');
+
+    return [$component, Order::findOrFail($component->get('orderId'))];
+}
+
+test('an order is paid in the store\'s current mode, on that mode\'s connected account', function (StripeMode $mode) {
+    config(['services.stripe.live.secret' => 'sk_live_fake', 'services.stripe.live.key' => 'pk_live_fake', 'services.stripe.test.key' => 'pk_test_fake']);
+    $liveAccount = StoreStripeAccount::factory()->live()->for($this->store)->create();
+    $this->store->forceFill(['stripe_mode' => $mode])->save();
+    $expectedAccount = $this->store->fresh()->stripeAccountFor($mode);
+
+    [$component, $order] = checkoutToPayment($this->store);
+
+    expect($order->stripe_mode)->toBe($mode)
+        ->and($order->stripe_account_id)->toBe($expectedAccount->stripe_account_id);
+    $component->assertDispatched('stripe-mount',
+        publishableKey: $mode === StripeMode::Live ? 'pk_live_fake' : 'pk_test_fake',
+        connectedAccountId: $expectedAccount->stripe_account_id,
+    );
+})->with([StripeMode::Test, StripeMode::Live]);
+
+test('a checkout started in test mode starts a fresh live payment after the store goes live', function () {
+    config(['services.stripe.live.secret' => 'sk_live_fake']);
+    $liveAccount = StoreStripeAccount::factory()->live()->for($this->store)->create();
+
+    [$component, $order] = checkoutToPayment($this->store);
+    $testIntentId = $order->stripe_payment_intent_id;
+
+    $this->store->forceFill(['stripe_mode' => StripeMode::Live])->save();
+    $component->call('backTo', 'details');
+    $component->call('submitDetails');
+
+    $order->refresh();
+    expect($order->stripe_mode)->toBe(StripeMode::Live)
+        ->and($order->stripe_account_id)->toBe($liveAccount->stripe_account_id)
+        ->and($order->stripe_payment_intent_id)->not->toBe($testIntentId);
+});
+
+test('the webhook ignores payment events from the other mode', function () {
+    $this->stripe->intent('pi_existing', ['status' => 'succeeded', 'amount' => 150000, 'amount_received' => 150000]);
+
+    $this->postJson(route('stripe.webhook'), stripeEvent('payment_intent.succeeded', $this->store->stripeAccount()->stripe_account_id, $this->stripe->intents['pi_existing'], livemode: true))
+        ->assertOk();
+
+    expect($this->order->fresh()->status)->not->toBe(OrderStatus::Paid);
+});
+
+test('emails about a test order are marked as a test, and live ones are not', function () {
+    $liveOrder = Order::factory()->for($this->store)->create();
+
+    expect((new OrderPaidNotification($this->order))->toMail(new AnonymousNotifiable)->subject)->toStartWith('[Test] ')
+        ->and((new OrderPaidNotification($liveOrder))->toMail(new AnonymousNotifiable)->subject)->not->toContain('[Test]');
+});
+
+test('the storefront shows a test mode banner only while the store is in test mode', function () {
+    $this->get(route('storefront.start', ['store' => $this->store->slug]))->assertSee('No real charges are made');
+
+    StoreStripeAccount::factory()->live()->for($this->store)->create();
+    $this->store->forceFill(['stripe_mode' => StripeMode::Live])->save();
+
+    $this->get(route('storefront.start', ['store' => $this->store->slug]))->assertDontSee('No real charges are made');
 });

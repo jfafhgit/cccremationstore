@@ -49,7 +49,7 @@ class EmergencyLoginController extends Controller
         $userId = Cache::pull(self::cacheKey($token));
         $user = $userId ? User::whereKey($userId)->where('is_super_admin', true)->first() : null;
 
-        abort_unless($user, 403, __('This emergency sign-in link is invalid, expired or already used.'));
+        abort_unless($user !== null, 403, __('This emergency sign-in link is invalid, expired or already used.'));
 
         Auth::guard('web')->login($user);
         $request->session()->regenerate();

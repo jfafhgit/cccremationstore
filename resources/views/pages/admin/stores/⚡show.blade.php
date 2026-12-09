@@ -6,6 +6,7 @@ use App\Enums\StorePath;
 use App\Enums\StoreSaleType;
 use App\Enums\StoreStatus;
 use App\Enums\StoreUserRole;
+use App\Enums\StripeMode;
 use App\Models\Store;
 use App\Models\StoreUser;
 use App\Notifications\StripeSetupRequestNotification;
@@ -278,9 +279,11 @@ new class extends Component
             'processing_fee_bps' => (int) round(((float) $validated['processingFeePercent']) * 100),
         ]);
 
-        // Apple Pay / Google Pay only work on a domain registered with the store's Stripe account.
+        // Apple Pay / Google Pay only work on a domain registered with each of the store's Stripe accounts.
         if ($this->currentStore->wasChanged('slug')) {
-            app(StripeConnectService::class)->ensurePaymentMethodDomain($this->currentStore);
+            foreach ($this->currentStore->stripeAccounts as $stripeAccount) {
+                app(StripeConnectService::class)->ensurePaymentMethodDomain($stripeAccount->setRelation('store', $this->currentStore));
+            }
         }
 
         if ($this->currentStore->wasChanged('status') && $this->canInviteStaff()) {
@@ -587,19 +590,20 @@ new class extends Component
         Flux::toast(variant: 'success', text: __('Stripe setup request emailed to :emails.', ['emails' => $owners->pluck('email')->join(', ')]));
     }
 
-    public function resetStripeConnection(StripeConnectService $stripeConnect): void
+    public function resetStripeConnection(StripeConnectService $stripeConnect, string $mode): void
     {
+        $mode = StripeMode::from($mode);
+
         try {
-            $this->currentStore = $stripeConnect->resetUnfinishedAccount($this->currentStore);
+            $stripeConnect->resetUnfinishedAccount($this->currentStore, $mode);
         } catch (ApiErrorException|\RuntimeException $e) {
             Log::warning('Could not reset Stripe connection.', [
                 'store_id' => $this->currentStore->id,
+                'mode' => $mode->value,
                 'message' => $e->getMessage(),
             ]);
 
-            $this->currentStore->refresh();
-
-            Flux::toast(variant: 'danger', text: $this->currentStore->stripe_details_submitted
+            Flux::toast(variant: 'danger', text: $this->currentStore->stripeAccountFor($mode)->stripe_details_submitted
                 ? __('This Stripe account has already been set up, so it can no longer be reset.')
                 : __('Could not reach Stripe just now. Please try again in a moment.'));
 
@@ -607,6 +611,27 @@ new class extends Component
         }
 
         Flux::toast(variant: 'success', text: __('Stripe connection reset. Connect Stripe again to start over with :email.', ['email' => $this->currentStore->contact_email]));
+    }
+
+    /**
+     * Move the store's payments between test and live mode. Orders already
+     * placed keep the mode they were paid in.
+     */
+    public function switchStripeMode(StripeConnectService $stripeConnect, string $mode): void
+    {
+        $mode = StripeMode::from($mode);
+
+        try {
+            $this->currentStore = $stripeConnect->switchMode($this->currentStore, $mode);
+        } catch (\RuntimeException $e) {
+            Flux::toast(variant: 'danger', text: __('Connect a live Stripe account that can take payments before going live.'));
+
+            return;
+        }
+
+        Flux::toast(variant: 'success', text: $mode === StripeMode::Live
+            ? __('The storefront now takes real payments.')
+            : __('The storefront is now in test mode. No real charges are made.'));
     }
 }; ?>
 
@@ -1043,47 +1068,97 @@ new class extends Component
         <div class="space-y-6">
             <div class="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800">
                 <flux:heading size="lg">{{ __('Stripe Connect') }}</flux:heading>
-                @if ($currentStore->isStripeReady())
-                    <flux:badge color="green" class="mt-3">{{ __('Connected & accepting payments') }}</flux:badge>
-                @elseif ($currentStore->stripe_account_id)
-                    <flux:badge color="amber" class="mt-3">{{ __('Onboarding started') }}</flux:badge>
-                    <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Details submitted:') }} {{ $currentStore->stripe_details_submitted ? __('Yes') : __('No') }}</p>
-                @else
-                    <flux:badge color="zinc" class="mt-3">{{ __('Not connected') }}</flux:badge>
+
+                @if (session('error'))
+                    <flux:callout variant="danger" icon="exclamation-triangle" class="mt-3" :heading="session('error')" />
                 @endif
 
-                @unless ($currentStore->isStripeReady())
-                    <flux:text class="mt-4 text-xs">{{ __('The funeral home\'s owner connects their own Stripe account from Payments in their staff portal. Email them a reminder, or connect it here if you manage their Stripe account yourself.') }}</flux:text>
-                    <flux:button
-                        variant="primary"
-                        icon="envelope"
-                        class="mt-3 w-full !bg-brand-700 hover:!bg-brand-800"
-                        wire:click="requestStripeSetup"
-                    >
-                        {{ __('Email setup request to owner') }}
-                    </flux:button>
-                @endunless
-
-                <flux:button
-                    href="{{ route('admin.stores.stripe.connect', $currentStore) }}"
-                    variant="{{ $currentStore->isStripeReady() ? 'primary' : 'ghost' }}"
-                    class="mt-2 w-full"
-                >
-                    {{ $currentStore->stripe_account_id ? __('Continue onboarding myself') : __('Connect Stripe myself') }}
-                </flux:button>
-
-                @if ($currentStore->stripe_account_id && ! $currentStore->stripe_details_submitted)
-                    <flux:text class="mt-4 text-xs">{{ __('Wrong email on the Stripe form? Start over to create a new Stripe account using this store\'s current contact email.') }}</flux:text>
+                <div class="mt-3 flex items-center gap-2 text-sm">
+                    <span class="text-zinc-500 dark:text-zinc-400">{{ __('Payments:') }}</span>
+                    @if ($currentStore->isTestMode())
+                        <flux:badge color="amber">{{ __('Test mode') }}</flux:badge>
+                    @else
+                        <flux:badge color="green">{{ __('Live') }}</flux:badge>
+                    @endif
+                </div>
+                @if ($currentStore->isTestMode())
+                    <flux:text class="mt-2 text-xs">{{ __('The storefront takes Stripe test cards through the test account, and no real money changes hands. Go live once the live account below can take payments.') }}</flux:text>
+                    @if ($currentStore->stripeAccountFor(StripeMode::Live)->isReady())
+                        <flux:button
+                            variant="primary"
+                            class="mt-3 w-full"
+                            wire:click="switchStripeMode('{{ StripeMode::Live->value }}')"
+                            wire:confirm="{{ __('Go live? From now on the storefront charges real cards through the live Stripe account. Test orders already placed stay test orders.') }}"
+                        >
+                            {{ __('Go live') }}
+                        </flux:button>
+                    @endif
+                @else
+                    <flux:text class="mt-2 text-xs">{{ __('The storefront charges real cards through the live account.') }}</flux:text>
                     <flux:button
                         size="sm"
                         variant="ghost"
                         class="mt-2 w-full"
-                        wire:click="resetStripeConnection"
-                        wire:confirm="{{ __('Start Stripe onboarding over? The unfinished Stripe account will be unlinked from this store, and a new one will be created with :email the next time you connect.', ['email' => $currentStore->contact_email]) }}"
+                        wire:click="switchStripeMode('{{ StripeMode::Test->value }}')"
+                        wire:confirm="{{ __('Switch back to test mode? The storefront will stop taking real payments and take Stripe test cards instead.') }}"
                     >
-                        {{ __('Start over') }}
+                        {{ __('Switch back to test mode') }}
                     </flux:button>
                 @endif
+
+                @foreach ([StripeMode::Live, StripeMode::Test] as $mode)
+                    @php($stripeAccount = $currentStore->stripeAccountFor($mode))
+                    <div class="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-700" wire:key="stripe-account-{{ $mode->value }}">
+                        <div class="flex items-center justify-between gap-2">
+                            <flux:heading size="sm">{{ $mode === StripeMode::Live ? __('Live account') : __('Test account') }}</flux:heading>
+                            @if ($stripeAccount->isReady())
+                                <flux:badge size="sm" color="green">{{ __('Accepting payments') }}</flux:badge>
+                            @elseif ($stripeAccount->stripe_account_id)
+                                <flux:badge size="sm" color="amber">{{ __('Onboarding started') }}</flux:badge>
+                            @else
+                                <flux:badge size="sm" color="zinc">{{ __('Not connected') }}</flux:badge>
+                            @endif
+                        </div>
+                        @if ($stripeAccount->stripe_account_id && ! $stripeAccount->isReady())
+                            <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Details submitted:') }} {{ $stripeAccount->stripe_details_submitted ? __('Yes') : __('No') }}</p>
+                        @endif
+
+                        @if ($mode === StripeMode::Live && ! $stripeAccount->isReady())
+                            <flux:text class="mt-3 text-xs">{{ __('The funeral home\'s owner connects their own Stripe account from Payments in their staff portal. Email them a reminder, or connect it here if you manage their Stripe account yourself.') }}</flux:text>
+                            <flux:button
+                                variant="primary"
+                                icon="envelope"
+                                class="mt-3 w-full !bg-brand-700 hover:!bg-brand-800"
+                                wire:click="requestStripeSetup"
+                            >
+                                {{ __('Email setup request to owner') }}
+                            </flux:button>
+                        @elseif ($mode === StripeMode::Test && ! $stripeAccount->isReady())
+                            <flux:text class="mt-3 text-xs">{{ __('Used only while the store is in test mode. Stripe lets you skip most of the forms with test details.') }}</flux:text>
+                        @endif
+
+                        <flux:button
+                            href="{{ route('admin.stores.stripe.connect', [$currentStore, $mode]) }}"
+                            variant="ghost"
+                            class="mt-2 w-full"
+                        >
+                            {{ $stripeAccount->stripe_account_id ? __('Continue onboarding myself') : __('Connect Stripe myself') }}
+                        </flux:button>
+
+                        @if ($stripeAccount->stripe_account_id && ! $stripeAccount->stripe_details_submitted)
+                            <flux:text class="mt-3 text-xs">{{ __('Wrong email on the Stripe form? Start over to create a new Stripe account using this store\'s current contact email.') }}</flux:text>
+                            <flux:button
+                                size="sm"
+                                variant="ghost"
+                                class="mt-2 w-full"
+                                wire:click="resetStripeConnection('{{ $mode->value }}')"
+                                wire:confirm="{{ __('Start Stripe onboarding over? The unfinished Stripe account will be unlinked from this store, and a new one will be created with :email the next time you connect.', ['email' => $currentStore->contact_email]) }}"
+                            >
+                                {{ __('Start over') }}
+                            </flux:button>
+                        @endif
+                    </div>
+                @endforeach
             </div>
 
             <div class="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800">

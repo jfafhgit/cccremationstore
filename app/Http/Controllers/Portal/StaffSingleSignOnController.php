@@ -66,7 +66,7 @@ class StaffSingleSignOnController extends Controller
             abort(403);
         }
 
-        $location = Store::active()->findOrFail($pending['store_id']);
+        $location = Store::active()->findOrFail((int) $pending['store_id']);
 
         try {
             $authenticated = $workOS->userManagement()->authenticateWithCode(

@@ -33,7 +33,7 @@ class NewOrderNotification extends Notification implements ShouldQueue
         $store = $order->store;
 
         $message = (new MailMessage)
-            ->subject("New order {$order->order_number} — {$order->deceasedName()}")
+            ->subject($order->mailSubject("New order {$order->order_number} — {$order->deceasedName()}"))
             ->markdown('mail.orders.new-for-staff', [
                 'frame' => $this->storeFrame(
                     $order,

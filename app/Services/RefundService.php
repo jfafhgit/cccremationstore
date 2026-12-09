@@ -21,25 +21,14 @@ use Stripe\StripeClient;
  */
 class RefundService
 {
-    private ?StripeClient $client = null;
+    public function __construct(private readonly StripeClients $stripe) {}
 
     /**
-     * Built lazily, like CheckoutService's, so injecting this service never
-     * fails just because the platform's Stripe key isn't configured.
+     * The client for the mode the order was paid in.
      */
-    private function client(): StripeClient
+    private function client(Order $order): StripeClient
     {
-        if (! $this->client) {
-            $secret = config('services.stripe.secret');
-
-            if (! is_string($secret) || $secret === '') {
-                throw new \RuntimeException('The platform Stripe secret key (STRIPE_SECRET_KEY) is not configured.');
-            }
-
-            $this->client = new StripeClient($secret);
-        }
-
-        return $this->client;
+        return $this->stripe->for($order->stripe_mode);
     }
 
     /**
@@ -58,7 +47,7 @@ class RefundService
                 throw new \InvalidArgumentException('The refund must be more than $0 and no more than what is left to refund.');
             }
 
-            $stripeRefund = $this->client()->refunds->create([
+            $stripeRefund = $this->client($order)->refunds->create([
                 'payment_intent' => $order->stripe_payment_intent_id,
                 'amount' => $amountCents,
                 'metadata' => [
@@ -97,7 +86,7 @@ class RefundService
             return;
         }
 
-        $stripeRefunds = $this->client()->refunds->all(
+        $stripeRefunds = $this->client($order)->refunds->all(
             ['payment_intent' => $order->stripe_payment_intent_id, 'limit' => 100],
             ['stripe_account' => $order->stripe_account_id],
         );
@@ -129,7 +118,7 @@ class RefundService
     private function returnPlatformFee(Order $order): int
     {
         try {
-            $intent = $this->client()->paymentIntents->retrieve(
+            $intent = $this->client($order)->paymentIntents->retrieve(
                 $order->stripe_payment_intent_id,
                 ['expand' => ['latest_charge']],
                 ['stripe_account' => $order->stripe_account_id],
@@ -143,14 +132,14 @@ class RefundService
                 return 0;
             }
 
-            $fee = $this->client()->applicationFees->retrieve($feeId);
+            $fee = $this->client($order)->applicationFees->retrieve($feeId);
             $remainingCents = $fee->amount - $fee->amount_refunded;
 
             if ($remainingCents <= 0) {
                 return 0;
             }
 
-            $this->client()->applicationFees->createRefund($feeId, ['amount' => $remainingCents]);
+            $this->client($order)->applicationFees->createRefund($feeId, ['amount' => $remainingCents]);
 
             return $remainingCents;
         } catch (ApiErrorException $e) {

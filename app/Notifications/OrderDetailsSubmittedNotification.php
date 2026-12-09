@@ -39,7 +39,7 @@ class OrderDetailsSubmittedNotification extends Notification implements ShouldQu
         $detail = $order->detail;
 
         $message = (new MailMessage)
-            ->subject('Vital Statistics '.($this->isUpdate ? 'updated' : 'received')." for {$order->deceasedName()} ({$order->order_number})")
+            ->subject($order->mailSubject('Vital Statistics '.($this->isUpdate ? 'updated' : 'received')." for {$order->deceasedName()} ({$order->order_number})"))
             ->markdown('mail.orders.details-for-staff', [
                 'frame' => $this->storeFrame(
                     $order,

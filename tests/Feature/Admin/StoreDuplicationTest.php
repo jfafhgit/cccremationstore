@@ -174,8 +174,7 @@ test('the duplicate is a draft with the source\'s settings but none of its ident
         ->and($duplicate->productSortMode(ProductCategory::Urn)->value)->toBe('price')
         ->and($duplicate->contact_email)->toBeNull()
         ->and($duplicate->brand_primary_color)->toBeNull()
-        ->and($duplicate->stripe_account_id)->toBeNull()
-        ->and($duplicate->stripe_charges_enabled)->toBeFalse()
+        ->and($duplicate->stripeAccounts()->count())->toBe(0)
         ->and($duplicate->stripe_subscription_id)->toBeNull()
         ->and($duplicate->staff()->count())->toBe(0)
         ->and($duplicate->orders()->count())->toBe(0);

@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use App\Services\StripeConnectService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -13,20 +13,27 @@ use Illuminate\Console\Command;
 class RegisterPaymentMethodDomains extends Command
 {
     /**
-     * New stores are registered automatically when they finish connecting
-     * Stripe; this covers stores connected before that, and retries any
-     * whose registration failed.
+     * Accounts are registered automatically when they finish connecting
+     * Stripe; this covers accounts connected before that, and retries any
+     * whose registration failed. Each store's test and live accounts are
+     * registered separately, as Stripe requires.
      */
     public function handle(StripeConnectService $stripeConnect): int
     {
-        $stores = Store::whereNotNull('stripe_account_id')->where('stripe_charges_enabled', true)->get();
+        $accounts = StoreStripeAccount::with('store')
+            ->whereNotNull('stripe_account_id')
+            ->where('stripe_charges_enabled', true)
+            ->whereHas('store')
+            ->get();
 
-        foreach ($stores as $store) {
-            $store = $stripeConnect->ensurePaymentMethodDomain($store);
+        foreach ($accounts as $account) {
+            $account = $stripeConnect->ensurePaymentMethodDomain($account);
+            $domain = $account->store->storefrontDomain();
+            $mode = strtolower($account->mode->label());
 
-            $store->stripe_payment_method_domain === $store->storefrontDomain()
-                ? $this->components->info("Registered {$store->storefrontDomain()}")
-                : $this->components->error("Could not register {$store->storefrontDomain()} (see the log)");
+            $account->stripe_payment_method_domain === $domain
+                ? $this->components->info("Registered {$domain} ({$mode})")
+                : $this->components->error("Could not register {$domain} ({$mode}, see the log)");
         }
 
         return self::SUCCESS;

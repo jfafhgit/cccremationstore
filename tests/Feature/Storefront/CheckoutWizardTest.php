@@ -81,7 +81,7 @@ test('a package must be selected before continuing past the container step', fun
 });
 
 test('submitting details creates an order with the cart contents', function () {
-    config(['services.stripe.secret' => null]);
+    config(['services.stripe.test.secret' => null]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
     $component->call('selectPackage', $this->package->id);
@@ -107,7 +107,7 @@ test('a failed payment attempt shows a friendly error and keeps the order for re
     // No platform Stripe key configured — createPaymentIntent() must fail
     // gracefully rather than crashing with an uncaught SDK exception, and
     // the wizard should stay put so the family can try again.
-    config(['services.stripe.secret' => null]);
+    config(['services.stripe.test.secret' => null]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
     $component->call('selectPackage', $this->package->id);
@@ -393,7 +393,7 @@ test('the storefront header links back to the funeral home website, but the embe
 
 describe('a pre-need store', function () {
     beforeEach(function () {
-        config(['services.stripe.secret' => null]);
+        config(['services.stripe.test.secret' => null]);
         $this->store->update(['sale_type' => StoreSaleType::PreNeed]);
     });
 
@@ -523,7 +523,7 @@ test('an at-need store never offers away from home protection', function () {
 });
 
 test('an at-need store skips the timing question and orders as immediate', function () {
-    config(['services.stripe.secret' => null]);
+    config(['services.stripe.test.secret' => null]);
 
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
         ->assertDontSee(OrderTiming::Immediate->label())

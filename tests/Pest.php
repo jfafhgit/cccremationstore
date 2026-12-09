@@ -260,12 +260,13 @@ function fakeWorkOS(array $user = []): void
     ));
 }
 
-function stripeEvent(string $type, string $account, array $object): array
+function stripeEvent(string $type, ?string $account, array $object, bool $livemode = false): array
 {
     return [
         'id' => 'evt_test',
         'object' => 'event',
         'type' => $type,
+        'livemode' => $livemode,
         'account' => $account,
         'data' => ['object' => $object],
     ];

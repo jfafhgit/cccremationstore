@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\OrderTiming;
+use App\Enums\StripeMode;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,6 +45,7 @@ use Illuminate\Support\Str;
  * @property int $total_cents
  * @property string|null $stripe_payment_intent_id
  * @property string|null $stripe_account_id
+ * @property StripeMode $stripe_mode
  * @property Carbon|null $paid_at
  */
 class Order extends Model
@@ -76,9 +78,30 @@ class Order extends Model
         'total_cents',
         'stripe_payment_intent_id',
         'stripe_account_id',
+        'stripe_mode',
         'paid_at',
         'internal_notes',
     ];
+
+    protected $attributes = [
+        'stripe_mode' => 'test',
+    ];
+
+    /**
+     * Taken while the store was in test mode, so no real money changed hands.
+     */
+    public function isTest(): bool
+    {
+        return $this->stripe_mode === StripeMode::Test;
+    }
+
+    /**
+     * An email subject for this order, marked when it's a test order.
+     */
+    public function mailSubject(string $subject): string
+    {
+        return $this->isTest() ? '[Test] '.$subject : $subject;
+    }
 
     protected static function booted(): void
     {
@@ -102,6 +125,7 @@ class Order extends Model
             'status' => OrderStatus::class,
             'source' => OrderSource::class,
             'timing' => OrderTiming::class,
+            'stripe_mode' => StripeMode::class,
             'subtotal_cents' => 'integer',
             'tax_cents' => 'integer',
             'processing_fee_cents' => 'integer',

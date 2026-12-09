@@ -54,19 +54,33 @@ return [
     ],
 
     'stripe' => [
-        // Platform account keys. Each store additionally has its own Stripe
-        // Connect account id (stores.stripe_account_id) that payments are
-        // charged directly on, with an application fee sent to this platform
-        // account.
-        'key' => env('STRIPE_PUBLISHABLE_KEY'),
-        'secret' => env('STRIPE_SECRET_KEY'),
-        // Signing secret of the "connected accounts" webhook endpoint (store payments).
-        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
-        // Signing secret of the "your account" webhook endpoint (platform
-        // subscription billing). Stripe gives each endpoint its own secret; the
-        // Stripe CLI's `listen` uses a single secret for both, so leave this
-        // unset locally.
-        'platform_webhook_secret' => env('STRIPE_PLATFORM_WEBHOOK_SECRET'),
+        // Platform account keys, one set per mode. Each store takes payments
+        // in one mode at a time (stores.stripe_mode), through its own Stripe
+        // Connect account for that mode (store_stripe_accounts), with an
+        // application fee sent to this platform account.
+        //
+        // Per mode: the "connected accounts" webhook endpoint's signing secret
+        // (store payments), and the "your account" endpoint's (platform
+        // subscription billing). Stripe gives each endpoint its own secret;
+        // the Stripe CLI's `listen` uses a single secret for both, so leave
+        // the platform one unset locally. The test keys fall back to the
+        // older unprefixed STRIPE_* names.
+        'test' => [
+            'key' => env('STRIPE_TEST_PUBLISHABLE_KEY', env('STRIPE_PUBLISHABLE_KEY')),
+            'secret' => env('STRIPE_TEST_SECRET_KEY', env('STRIPE_SECRET_KEY')),
+            'webhook_secret' => env('STRIPE_TEST_WEBHOOK_SECRET', env('STRIPE_WEBHOOK_SECRET')),
+            'platform_webhook_secret' => env('STRIPE_TEST_PLATFORM_WEBHOOK_SECRET', env('STRIPE_PLATFORM_WEBHOOK_SECRET')),
+        ],
+        'live' => [
+            'key' => env('STRIPE_LIVE_PUBLISHABLE_KEY'),
+            'secret' => env('STRIPE_LIVE_SECRET_KEY'),
+            'webhook_secret' => env('STRIPE_LIVE_WEBHOOK_SECRET'),
+            'platform_webhook_secret' => env('STRIPE_LIVE_PLATFORM_WEBHOOK_SECRET'),
+        ],
+        // The mode funeral homes' monthly platform subscriptions are billed
+        // in, whatever mode their store's payments are in: "live" in
+        // production and "test" everywhere else, unless set.
+        'billing_mode' => env('STRIPE_BILLING_MODE', env('APP_ENV') === 'production' ? 'live' : 'test'),
         'connect_client_id' => env('STRIPE_CONNECT_CLIENT_ID'),
     ],
 

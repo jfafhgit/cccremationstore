@@ -13,7 +13,7 @@ use Livewire\Livewire;
 use Stripe\ApiRequestor;
 
 beforeEach(function () {
-    config(['services.stripe.secret' => 'sk_test_fake']);
+    config(['services.stripe.test.secret' => 'sk_test_fake']);
     Notification::fake();
     $this->stripe = fakeStripe();
 
@@ -21,11 +21,11 @@ beforeEach(function () {
     $this->actingAs($this->admin);
 
     $this->store = Store::factory()->stripeConnected()->create();
-    $this->order = Order::factory()->for($this->store)->paid()->create([
+    $this->order = Order::factory()->for($this->store)->test()->paid()->create([
         'total_cents' => 150000,
         'processing_fee_cents' => 5000,
         'platform_fee_cents' => 7500,
-        'stripe_account_id' => $this->store->stripe_account_id,
+        'stripe_account_id' => $this->store->stripeAccount()->stripe_account_id,
         'stripe_payment_intent_id' => 'pi_paid',
     ]);
     $this->stripe->paidWithFee('pi_paid', 'fee_paid', 7500);
@@ -180,7 +180,7 @@ test('an unpaid order cannot be refunded', function () {
 });
 
 test('when stripe cannot be reached the admin is told and nothing is recorded', function () {
-    config(['services.stripe.secret' => null]);
+    config(['services.stripe.test.secret' => null]);
 
     refundForm($this->order)
         ->set('refundOption', 'full')

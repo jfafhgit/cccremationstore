@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\ProductCategory;
+use App\Enums\StripeMode;
 use App\Models\Order;
 use App\Models\Store;
 use App\Notifications\NewOrderNotification;
@@ -44,27 +45,15 @@ class CheckoutService
      */
     private const PAYMENT_METHOD_TYPES = ['card'];
 
-    private ?StripeClient $client = null;
+    public function __construct(private readonly StripeClients $stripe) {}
 
     /**
-     * Built lazily so that simply injecting this service (e.g. via Livewire's
-     * action-method dependency resolution) never blows up just because the
-     * platform's Stripe secret key isn't configured yet — only actually
-     * talking to Stripe does, and that path is wrapped in a try/catch.
+     * The client for the mode the order is paid in, which stays the same
+     * even if the store later switches modes.
      */
-    private function client(): StripeClient
+    private function client(Order $order): StripeClient
     {
-        if (! $this->client) {
-            $secret = config('services.stripe.secret');
-
-            if (! is_string($secret) || $secret === '') {
-                throw new \RuntimeException('The platform Stripe secret key (STRIPE_SECRET_KEY) is not configured.');
-            }
-
-            $this->client = new StripeClient($secret);
-        }
-
-        return $this->client;
+        return $this->stripe->for($order->stripe_mode);
     }
 
     /**
@@ -80,7 +69,7 @@ class CheckoutService
                 'status' => OrderStatus::PendingPayment,
                 'source' => $source,
                 'currency' => 'usd',
-                'stripe_account_id' => $store->stripe_account_id,
+                ...$this->paymentAccountAttributesFor($store),
                 ...$this->orderAttributesFor($store, $cart, $details),
             ]);
 
@@ -110,6 +99,14 @@ class CheckoutService
         $this->assertRequiredSelectionsPresent($store, $cart);
 
         return DB::transaction(function () use ($order, $store, $cart, $details): Order {
+            $paymentAccount = $this->paymentAccountAttributesFor($store);
+
+            // The store switched modes (or Stripe accounts) since this order
+            // was started, so its payment starts over on the current account.
+            if ($order->stripe_mode !== $paymentAccount['stripe_mode'] || $order->stripe_account_id !== $paymentAccount['stripe_account_id']) {
+                $order->update([...$paymentAccount, 'stripe_payment_intent_id' => null]);
+            }
+
             $order->update($this->orderAttributesFor($store, $cart, $details));
 
             $order->items()->delete();
@@ -117,6 +114,20 @@ class CheckoutService
 
             return $order;
         });
+    }
+
+    /**
+     * Where the order is paid: the store's current mode, and its Stripe
+     * account in that mode.
+     *
+     * @return array{stripe_mode: StripeMode, stripe_account_id: string|null}
+     */
+    private function paymentAccountAttributesFor(Store $store): array
+    {
+        return [
+            'stripe_mode' => $store->stripe_mode,
+            'stripe_account_id' => $store->stripeAccount()->stripe_account_id,
+        ];
     }
 
     /**
@@ -234,7 +245,7 @@ class CheckoutService
                 || $intent->application_fee_amount !== $order->platform_fee_cents
                 || $intent->receipt_email !== $order->purchaser_email
                 || ($intent->allowed_payment_method_types ?? $intent->payment_method_types ?? self::PAYMENT_METHOD_TYPES) !== self::PAYMENT_METHOD_TYPES) {
-                $intent = $this->client()->paymentIntents->update($intent->id, [
+                $intent = $this->client($order)->paymentIntents->update($intent->id, [
                     'amount' => $order->total_cents,
                     'application_fee_amount' => $order->platform_fee_cents,
                     'receipt_email' => $order->purchaser_email,
@@ -250,7 +261,7 @@ class CheckoutService
             throw new \RuntimeException("Order {$order->order_number} already has a payment in progress ({$intent->status}).");
         }
 
-        $intent = $this->client()->paymentIntents->create([
+        $intent = $this->client($order)->paymentIntents->create([
             'amount' => $order->total_cents,
             'currency' => $order->currency,
             'application_fee_amount' => $order->platform_fee_cents,
@@ -274,7 +285,7 @@ class CheckoutService
             return null;
         }
 
-        return $this->client()->paymentIntents->retrieve(
+        return $this->client($order)->paymentIntents->retrieve(
             $order->stripe_payment_intent_id,
             [],
             ['stripe_account' => $order->stripe_account_id],

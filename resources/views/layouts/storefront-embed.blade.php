@@ -25,6 +25,7 @@
              children's margins inside it). No min-h-screen on the body for
              the same reason: it would pin the height to the iframe's. --}}
         <div id="tm-embed-content" class="flow-root">
+            @include('partials.stripe-test-mode-banner', ['store' => $store])
             {{-- Shown in place of the store when the browser won't keep our
                  session cookie inside another site's page (see the script below). --}}
             <div id="tm-cookie-fallback" hidden class="mx-auto my-10 max-w-xl px-4 sm:px-6">

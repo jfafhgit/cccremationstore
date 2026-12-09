@@ -9,6 +9,7 @@ use App\Models\Store;
 use App\Models\StoreLocation;
 use App\Services\Cart;
 use App\Services\CheckoutService;
+use App\Services\StripeClients;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
@@ -1069,8 +1070,8 @@ new class extends Component
         $this->dispatch(
             'stripe-mount',
             clientSecret: $this->clientSecret,
-            publishableKey: config('services.stripe.key'),
-            connectedAccountId: $store->stripe_account_id,
+            publishableKey: app(StripeClients::class)->publishableKey($order->stripe_mode),
+            connectedAccountId: $order->stripe_account_id,
             redirectUrl: $this->redirectAfterPayment,
         );
     }

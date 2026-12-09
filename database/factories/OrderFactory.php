@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\OrderTiming;
+use App\Enums\StripeMode;
 use App\Models\Order;
 use App\Models\Store;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -32,10 +33,19 @@ class OrderFactory extends Factory
             'deceased_first_name' => $this->faker->firstName(),
             'deceased_last_name' => $this->faker->lastName(),
             'currency' => 'usd',
+            'stripe_mode' => StripeMode::Live,
             'subtotal_cents' => 0,
             'platform_fee_cents' => 0,
             'total_cents' => 0,
         ];
+    }
+
+    /**
+     * Taken while the store was in test mode.
+     */
+    public function test(): static
+    {
+        return $this->state(['stripe_mode' => StripeMode::Test]);
     }
 
     public function paid(): static

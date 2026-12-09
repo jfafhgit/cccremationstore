@@ -35,7 +35,7 @@ class RefundIssuedNotification extends Notification implements ShouldQueue
 
         $message = (new MailMessage)
             ->from(config('mail.from.address'), $this->senderNameFor($order))
-            ->subject("Your refund from {$store->name} ({$order->order_number})")
+            ->subject($order->mailSubject("Your refund from {$store->name} ({$order->order_number})"))
             ->markdown('mail.orders.refunded', [
                 'frame' => $this->storeFrame(
                     $order,

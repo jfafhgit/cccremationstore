@@ -25,8 +25,8 @@ Route::middleware(['auth', ValidateWorkOSSession::class])->group(function (): vo
 
         Route::livewire('users', 'pages::admin.users')->middleware('can:manage-admins')->name('users');
 
-        Route::get('stores/{store}/stripe/connect', [StripeConnectController::class, 'connect'])->name('stores.stripe.connect');
-        Route::get('stores/{store}/stripe/return', [StripeConnectController::class, 'return'])->name('stores.stripe.return');
-        Route::get('stores/{store}/stripe/refresh', [StripeConnectController::class, 'refresh'])->name('stores.stripe.refresh');
+        Route::get('stores/{store}/stripe/{mode}/connect', [StripeConnectController::class, 'connect'])->name('stores.stripe.connect');
+        Route::get('stores/{store}/stripe/{mode}/return', [StripeConnectController::class, 'return'])->name('stores.stripe.return');
+        Route::get('stores/{store}/stripe/{mode}/refresh', [StripeConnectController::class, 'refresh'])->name('stores.stripe.refresh');
     });
 });

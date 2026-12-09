@@ -36,7 +36,7 @@ class OrderPaidNotification extends Notification implements ShouldQueue
 
         $message = (new MailMessage)
             ->from(config('mail.from.address'), $this->senderNameFor($order))
-            ->subject("Your order with {$store->name} is confirmed ({$order->order_number})")
+            ->subject($order->mailSubject("Your order with {$store->name} is confirmed ({$order->order_number})"))
             ->markdown('mail.orders.paid', [
                 'frame' => $this->storeFrame(
                     $order,

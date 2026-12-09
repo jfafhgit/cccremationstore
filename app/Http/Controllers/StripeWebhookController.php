@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\StripeMode;
 use App\Models\Order;
 use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use App\Services\CheckoutService;
 use App\Services\PlatformBillingService;
 use App\Services\RefundService;
+use App\Services\StripeClients;
 use App\Services\StripeConnectService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,25 +26,24 @@ use Stripe\Webhook;
 
 /**
  * Receives Stripe webhooks at a single URL (route('stripe.webhook')). In the
- * Stripe Dashboard, point two endpoints here:
- *  - "Connected accounts" (STRIPE_WEBHOOK_SECRET): payment_intent.succeeded,
- *    payment_intent.payment_failed, charge.refunded, charge.refund.updated,
- *    account.updated.
- *  - "Your account" (STRIPE_PLATFORM_WEBHOOK_SECRET): checkout.session.completed,
- *    customer.subscription.created, customer.subscription.updated,
- *    customer.subscription.deleted.
+ * Stripe Dashboard, in both test mode (or the Sandbox) and live mode, point
+ * two endpoints here:
+ *  - "Connected accounts" (STRIPE_{TEST,LIVE}_WEBHOOK_SECRET):
+ *    payment_intent.succeeded, payment_intent.payment_failed,
+ *    charge.refunded, charge.refund.updated, account.updated.
+ *  - "Your account" (STRIPE_{TEST,LIVE}_PLATFORM_WEBHOOK_SECRET):
+ *    checkout.session.completed, customer.subscription.created,
+ *    customer.subscription.updated, customer.subscription.deleted.
+ * Each event says whether it's live, which decides the mode it's handled in.
  */
 class StripeWebhookController extends Controller
 {
-    public function __invoke(Request $request, CheckoutService $checkout, StripeConnectService $stripeConnect, PlatformBillingService $billing, RefundService $refunds): Response
+    public function __invoke(Request $request, StripeClients $stripe, CheckoutService $checkout, StripeConnectService $stripeConnect, PlatformBillingService $billing, RefundService $refunds): Response
     {
-        $secrets = array_values(array_filter([
-            config('services.stripe.webhook_secret'),
-            config('services.stripe.platform_webhook_secret'),
-        ]));
+        $secrets = $stripe->webhookSecrets();
 
         if (! $secrets && ! app()->environment('local', 'testing')) {
-            Log::error('Rejected a Stripe webhook: STRIPE_WEBHOOK_SECRET is not configured.');
+            Log::error('Rejected a Stripe webhook: no STRIPE_TEST_WEBHOOK_SECRET or STRIPE_LIVE_WEBHOOK_SECRET is configured.');
 
             return response('Webhook secret not configured', 500);
         }
@@ -52,16 +54,21 @@ class StripeWebhookController extends Controller
             return response('Invalid signature', 400);
         }
 
+        $mode = StripeMode::fromLivemode((bool) ($event['livemode'] ?? false));
+        $isBillingMode = $mode === $stripe->billingMode();
+
         match ($event->type) {
             'payment_intent.succeeded',
-            'payment_intent.payment_failed' => $this->handlePaymentIntentEvent($event, $checkout),
+            'payment_intent.payment_failed' => $this->handlePaymentIntentEvent($event, $mode, $checkout),
             'charge.refunded',
-            'charge.refund.updated' => $this->handleRefundEvent($event, $refunds),
-            'account.updated' => $this->handleAccountUpdated($event, $stripeConnect),
-            'checkout.session.completed' => $this->handleCheckoutCompleted($event, $billing),
+            'charge.refund.updated' => $this->handleRefundEvent($event, $mode, $refunds),
+            'account.updated' => $this->handleAccountUpdated($event, $mode, $stripeConnect),
+            // Platform billing happens in one mode only; the other mode's
+            // subscriptions (e.g. tried out in test mode) aren't the store's.
+            'checkout.session.completed' => $isBillingMode ? $this->handleCheckoutCompleted($event, $billing) : null,
             'customer.subscription.created',
             'customer.subscription.updated',
-            'customer.subscription.deleted' => $this->handleSubscriptionEvent($event, $billing),
+            'customer.subscription.deleted' => $isBillingMode ? $this->handleSubscriptionEvent($event, $billing) : null,
             default => null,
         };
 
@@ -138,12 +145,12 @@ class StripeWebhookController extends Controller
         }
     }
 
-    private function handlePaymentIntentEvent(Event $event, CheckoutService $checkout): void
+    private function handlePaymentIntentEvent(Event $event, StripeMode $mode, CheckoutService $checkout): void
     {
         /** @var PaymentIntent $intent */
         $intent = $event->data->object;
 
-        $order = $this->orderFor($event, $intent->id);
+        $order = $this->orderFor($event, $mode, $intent->id);
 
         if (! $order) {
             return;
@@ -168,7 +175,7 @@ class StripeWebhookController extends Controller
      * changed status. Re-reads the refunds from Stripe rather than trusting
      * the payload.
      */
-    private function handleRefundEvent(Event $event, RefundService $refunds): void
+    private function handleRefundEvent(Event $event, StripeMode $mode, RefundService $refunds): void
     {
         /** @var Charge|Refund $object */
         $object = $event->data->object;
@@ -177,23 +184,24 @@ class StripeWebhookController extends Controller
             return;
         }
 
-        if ($order = $this->orderFor($event, $object->payment_intent)) {
+        if ($order = $this->orderFor($event, $mode, $object->payment_intent)) {
             $refunds->syncFromStripe($order);
         }
     }
 
     /**
-     * Only act on an event if it came from the same connected account the
-     * order was charged on.
+     * Only act on an event if it came from the same mode and connected
+     * account the order was charged on.
      */
-    private function orderFor(Event $event, string $paymentIntentId): ?Order
+    private function orderFor(Event $event, StripeMode $mode, string $paymentIntentId): ?Order
     {
         $order = Order::where('stripe_payment_intent_id', $paymentIntentId)->first();
 
-        if ($order && $event->account !== $order->stripe_account_id) {
-            Log::warning('Ignored a Stripe webhook whose connected account does not match the order.', [
+        if ($order && ($event->account !== $order->stripe_account_id || $mode !== $order->stripe_mode)) {
+            Log::warning('Ignored a Stripe webhook whose connected account or mode does not match the order.', [
                 'order_id' => $order->id,
                 'event_account' => $event->account,
+                'event_mode' => $mode->value,
             ]);
 
             return null;
@@ -202,15 +210,15 @@ class StripeWebhookController extends Controller
         return $order;
     }
 
-    private function handleAccountUpdated(Event $event, StripeConnectService $stripeConnect): void
+    private function handleAccountUpdated(Event $event, StripeMode $mode, StripeConnectService $stripeConnect): void
     {
         /** @var Account $account */
         $account = $event->data->object;
 
-        $store = Store::where('stripe_account_id', $account->id)->first();
+        $storeAccount = StoreStripeAccount::where('stripe_account_id', $account->id)->where('mode', $mode)->first();
 
-        if ($store) {
-            $stripeConnect->syncAccountStatus($store);
+        if ($storeAccount) {
+            $stripeConnect->syncAccountStatus($storeAccount);
         }
     }
 }

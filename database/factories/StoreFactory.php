@@ -4,7 +4,9 @@ namespace Database\Factories;
 
 use App\Enums\StoreSaleType;
 use App\Enums\StoreStatus;
+use App\Enums\StripeMode;
 use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -69,13 +71,13 @@ class StoreFactory extends Factory
         ]);
     }
 
-    public function stripeConnected(): static
+    /**
+     * Taking payments in the given mode, through a Stripe account for it
+     * that has finished onboarding.
+     */
+    public function stripeConnected(StripeMode $mode = StripeMode::Test): static
     {
-        return $this->state([
-            'stripe_account_id' => 'acct_'.$this->faker->bothify('##########'),
-            'stripe_details_submitted' => true,
-            'stripe_charges_enabled' => true,
-            'stripe_payouts_enabled' => true,
-        ]);
+        return $this->state(['stripe_mode' => $mode])
+            ->has(StoreStripeAccount::factory()->state(['mode' => $mode]), 'stripeAccounts');
     }
 }

@@ -10,6 +10,7 @@
         @include('partials.store-brand-colors', ['store' => $store = \App\Models\Store::current()])
     </head>
     <body class="min-h-screen bg-brand-50/40 text-zinc-900 antialiased">
+        @include('partials.stripe-test-mode-banner', ['store' => $store])
         <div class="flex min-h-screen flex-col">
             <header class="border-b border-brand-100 bg-white">
                 @if ($store?->website_url || $store?->contact_phone || $store?->generalPriceListUrl())

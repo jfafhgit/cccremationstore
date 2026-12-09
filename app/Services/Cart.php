@@ -665,7 +665,7 @@ class Cart
             return false;
         }
 
-        $product = Product::find($line['product_id']);
+        $product = Product::find((int) $line['product_id']);
 
         return $product !== null && ! $product->allow_multiple_quantity && ! $product->hasPerUnitPricing();
     }
@@ -840,7 +840,7 @@ class Cart
 
         if ($line && $this->includesOption($line['product_id'])) {
             // Removing an upgrade goes back to an option the package covers.
-            if (! $this->isCoveredOptionLine($line) && ($product = Product::with('variants')->find($line['product_id']))) {
+            if (! $this->isCoveredOptionLine($line) && ($product = Product::with('variants')->find((int) $line['product_id']))) {
                 $option = $product->variants->firstWhere('id', $this->includedOptionId($product->id))
                     ?? $product->variants->sortBy(fn (ProductVariant $variant) => $product->optionPriceCents($variant))->first();
 
