@@ -118,6 +118,8 @@ class StripeConnectService
             'stripe_details_submitted' => false,
             'stripe_charges_enabled' => false,
             'stripe_payouts_enabled' => false,
+            // Registered with the old account, so the new one must register it again.
+            'stripe_payment_method_domain' => null,
         ])->save();
 
         return $store->fresh();

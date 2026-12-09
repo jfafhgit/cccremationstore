@@ -88,6 +88,18 @@ test('starting over works when the account was already deleted in stripe', funct
     expect($store->fresh()->stripe_account_id)->toBeNull();
 });
 
+test('starting over forgets the wallet domain registered with the old account', function () {
+    $this->stripeAccount->account = null;
+    $store = Store::factory()->create([
+        'stripe_account_id' => 'acct_test123',
+        'stripe_payment_method_domain' => 'riverside.example.com',
+    ]);
+
+    app(StripeConnectService::class)->resetUnfinishedAccount($store);
+
+    expect($store->fresh()->stripe_payment_method_domain)->toBeNull();
+});
+
 test('an onboarded stripe account cannot be reset even if the store has not synced yet', function () {
     // Stripe says onboarding is done, but the store's cached flags are stale.
     $store = Store::factory()->create(['stripe_account_id' => 'acct_test123']);
