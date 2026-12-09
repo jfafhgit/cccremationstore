@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\Storage;
  * @property bool $offers_away_from_home_protection
  * @property int $away_from_home_protection_price_cents
  * @property bool $preselect_away_from_home_protection
+ * @property bool $suggests_package_savings
  * @property bool $location_pricing_enabled
  * @property string|null $contact_name
  * @property string|null $contact_email
@@ -100,6 +101,7 @@ class Store extends Model
         'offers_away_from_home_protection' => false,
         'away_from_home_protection_price_cents' => 0,
         'preselect_away_from_home_protection' => false,
+        'suggests_package_savings' => false,
         'location_pricing_enabled' => false,
         'processing_fee_enabled' => false,
         'processing_fee_bps' => 350,
@@ -127,6 +129,7 @@ class Store extends Model
         'offers_away_from_home_protection',
         'away_from_home_protection_price_cents',
         'preselect_away_from_home_protection',
+        'suggests_package_savings',
         'location_pricing_enabled',
         'contact_name',
         'contact_email',
@@ -169,6 +172,7 @@ class Store extends Model
             'offers_away_from_home_protection' => 'boolean',
             'away_from_home_protection_price_cents' => 'integer',
             'preselect_away_from_home_protection' => 'boolean',
+            'suggests_package_savings' => 'boolean',
             'location_pricing_enabled' => 'boolean',
             'stripe_details_submitted' => 'boolean',
             'stripe_charges_enabled' => 'boolean',

@@ -70,6 +70,8 @@ new class extends Component
 
     public bool $preselectAwayFromHomeProtection = false;
 
+    public bool $suggestsPackageSavings = false;
+
     /** The funeral home's own Vital Statistics form, used instead of ours when set. */
     public string $vitalStatisticsUrl = '';
 
@@ -163,6 +165,7 @@ new class extends Component
             ? number_format($store->away_from_home_protection_price_cents / 100, 2, '.', '')
             : '';
         $this->preselectAwayFromHomeProtection = $store->preselect_away_from_home_protection;
+        $this->suggestsPackageSavings = $store->suggests_package_savings;
         $this->vitalStatisticsUrl = $store->vital_statistics_url ?? '';
         $this->contactName = $store->contact_name ?? '';
         $this->contactEmail = $store->contact_email ?? '';
@@ -205,6 +208,7 @@ new class extends Component
             'familyProvidedUrnPrice' => [Rule::requiredIf($this->offersFamilyProvidedUrn && $this->chargesForFamilyProvidedUrn), 'nullable', 'numeric', 'min:0.01', 'max:100000'],
             'offersAwayFromHomeProtection' => ['boolean'],
             'preselectAwayFromHomeProtection' => ['boolean'],
+            'suggestsPackageSavings' => ['boolean'],
             'awayFromHomeProtectionPrice' => [Rule::requiredIf($this->saleType === StoreSaleType::PreNeed->value && $this->offersAwayFromHomeProtection), 'nullable', 'numeric', 'min:0.01', 'max:100000'],
             'vitalStatisticsUrl' => ['nullable', 'url:http,https', 'max:2048'],
             'contactName' => ['nullable', 'string', 'max:255'],
@@ -249,6 +253,7 @@ new class extends Component
                 : $this->currentStore->family_provided_urn_price_cents,
             'offers_away_from_home_protection' => $validated['offersAwayFromHomeProtection'],
             'preselect_away_from_home_protection' => $validated['preselectAwayFromHomeProtection'],
+            'suggests_package_savings' => $validated['suggestsPackageSavings'],
             // Only shown for pre-need stores offering it; keep the last amount otherwise.
             'away_from_home_protection_price_cents' => filled($validated['awayFromHomeProtectionPrice'])
                 ? (int) round(((float) $validated['awayFromHomeProtectionPrice']) * 100)
@@ -896,6 +901,13 @@ new class extends Component
                                 @endforeach
                             </flux:radio.group>
                             <flux:error name="checkoutPath" />
+                        </flux:field>
+                        <flux:field>
+                            <flux:label>{{ __('Package savings') }}</flux:label>
+                            <div class="mt-1">
+                                <flux:checkbox wire:model="suggestsPackageSavings" :label="__('Tell families when a higher package would cost the same or less')" />
+                            </div>
+                            <flux:description>{{ __('On the Add-ons & Services and Keepsakes steps, a short note appears when a higher package includes enough of what the family has chosen to cost the same or less. They can switch in one step and keep their other selections, or dismiss the note. Not shown for pure à la carte stores.') }}</flux:description>
                         </flux:field>
                         <flux:field>
                             <flux:label>{{ __('Required selections') }}</flux:label>

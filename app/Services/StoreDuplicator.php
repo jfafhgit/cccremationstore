@@ -44,6 +44,7 @@ class StoreDuplicator
         'offers_away_from_home_protection',
         'away_from_home_protection_price_cents',
         'preselect_away_from_home_protection',
+        'suggests_package_savings',
         'location_pricing_enabled',
         'timezone',
         'platform_fee_model',

@@ -55,6 +55,9 @@ class Cart
     /** @var array<int, array<int, int>> hidden product IDs, keyed by package ID */
     private array $hiddenProductIdsByPackage = [];
 
+    /** False for a preview(), whose changes never reach the session. */
+    private bool $persistsToSession = true;
+
     public function __construct(private readonly Store $store)
     {
         // Merged over the empty state so a session cart saved before a slot existed still has its key.
@@ -123,6 +126,7 @@ class Cart
             'base_fee_included_ids' => [], // ids of per-unit products whose base fee the package covers
             'included_options' => [], // choose-one product id => the option the package includes and its price
             'preselected_product_ids' => [], // ids of add-ons already preselected once, so removing them sticks
+            'dismissed_package_suggestion_ids' => [], // ids of packages the family chose not to switch to
             'pending_order_id' => null,
         ];
     }
@@ -147,7 +151,21 @@ class Cart
     {
         $this->applyKeepsakeAllowance();
 
-        session()->put($this->sessionKey(), $this->state);
+        if ($this->persistsToSession) {
+            session()->put($this->sessionKey(), $this->state);
+        }
+    }
+
+    /**
+     * A copy of this cart for working out "what if" prices. Changes to it
+     * are never saved to the session.
+     */
+    public function preview(): self
+    {
+        $preview = clone $this;
+        $preview->persistsToSession = false;
+
+        return $preview;
     }
 
     /**
@@ -329,6 +347,102 @@ class Cart
         $this->selectSlot($package);
     }
 
+    /**
+     * Switch to another package without starting the cart over: every item
+     * and quantity the family has stays as it is, and the new package's
+     * included items and allowances apply to them instead of the old one's.
+     */
+    public function switchPackageKeepingSelections(Product $package): void
+    {
+        $this->state['package'] = $this->lineFor($package, null, 1);
+        $this->syncPackageInclusions(keepsSelections: true);
+        $this->applyPackageAllowances();
+        $this->persist();
+    }
+
+    /**
+     * The higher-priced package whose subtotal, with everything the family
+     * has chosen kept as it is, would be the same as or less than what they
+     * have now. When more than one would, the one that saves the most.
+     * Packages the family dismissed, and ones that would hide something
+     * they've chosen, aren't suggested.
+     *
+     * @param  Collection<int, Product>  $packages  the packages offered to the family
+     * @return array{package: Product, savings_cents: int, covered_names: array<int, string>}|null
+     */
+    public function packageSavings(Collection $packages): ?array
+    {
+        $packageLine = $this->state['package'];
+
+        if ($packageLine === null) {
+            return null;
+        }
+
+        $subtotalCents = $this->subtotalCents();
+        $suggestion = null;
+
+        foreach ($packages as $package) {
+            $priceCents = $this->packagePriceCents($package);
+
+            if ($priceCents === null
+                || $priceCents <= $packageLine['unit_price_cents']
+                || in_array($package->id, $this->state['dismissed_package_suggestion_ids'], true)) {
+                continue;
+            }
+
+            $preview = $this->preview();
+            $preview->switchPackageKeepingSelections($package);
+            $savingsCents = $subtotalCents - $preview->subtotalCents();
+
+            if ($savingsCents < 0 || ($suggestion && $savingsCents <= $suggestion['savings_cents']) || ! $preview->keepsSelectionsOf($this)) {
+                continue;
+            }
+
+            $coveredNames = $this->allLines()->except('package')
+                ->filter(fn (array $line, string $key) => $preview->lineTotalCents($preview->allLines()->get($key, $line)) < $this->lineTotalCents($line))
+                ->pluck('name')
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($coveredNames !== []) {
+                $suggestion = ['package' => $package, 'savings_cents' => $savingsCents, 'covered_names' => $coveredNames];
+            }
+        }
+
+        return $suggestion;
+    }
+
+    /**
+     * Stop suggesting this package for the rest of the order.
+     */
+    public function dismissPackageSuggestion(Product $package): void
+    {
+        $this->state['dismissed_package_suggestion_ids'] = array_values(array_unique([
+            ...$this->state['dismissed_package_suggestion_ids'],
+            $package->id,
+        ]));
+
+        $this->persist();
+    }
+
+    /**
+     * Whether this cart still has at least as many of every item as the
+     * other one, apart from the package, and its package hides none of them.
+     */
+    private function keepsSelectionsOf(self $other): bool
+    {
+        $quantitiesByProduct = fn (self $cart): Collection => $cart->allLines()->except('package')
+            ->groupBy('product_id')
+            ->map(fn (Collection $lines): int => (int) $lines->sum('quantity'));
+
+        $ours = $quantitiesByProduct($this);
+        $hiddenProductIds = $this->hiddenProductIds();
+
+        return $quantitiesByProduct($other)->every(fn (int $quantity, int $productId): bool => ($ours->get($productId) ?? 0) >= $quantity
+            && ! in_array($productId, $hiddenProductIds, true));
+    }
+
     public function selectSlot(Product $product, ?ProductVariant $variant = null): void
     {
         $slot = $this->slotKeyFor($product->category);
@@ -410,14 +524,18 @@ class Cart
      * customer chose themselves. An item included with a quantity of 0 (a
      * per-unit item like death certificates) only has its base fee covered,
      * and is charged per unit if the customer adds it.
+     *
+     * With $keepsSelections, every line and quantity stays exactly as it is
+     * (an option or item the previous package chose is kept, now at its own
+     * price unless the new package includes it too).
      */
-    private function syncPackageInclusions(): void
+    private function syncPackageInclusions(bool $keepsSelections = false): void
     {
         $this->state['base_fee_included_ids'] = [];
 
         // An option the previous package chose for the customer goes with it;
         // an upgrade they picked themselves stays.
-        foreach ($this->state['included_options'] ?? [] as $productId => $included) {
+        foreach ($keepsSelections ? [] : $this->state['included_options'] ?? [] as $productId => $included) {
             if ($this->selectedVariantId($productId) === $included['variant_id']) {
                 $this->forgetProductLines($productId);
             }
@@ -429,6 +547,13 @@ class Cart
             $previouslyIncludedQuantity = $line['included_quantity'] ?? 0;
 
             if ($previouslyIncludedQuantity === 0) {
+                continue;
+            }
+
+            if ($keepsSelections) {
+                unset($line['included_quantity'], $line['quantity_before_package']);
+                $this->state['lines'][$key] = $line;
+
                 continue;
             }
 

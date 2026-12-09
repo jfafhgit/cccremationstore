@@ -76,6 +76,9 @@ new class extends Component
 
     public ?string $paymentError = null;
 
+    /** The package the family just switched to from the savings note, to confirm it. */
+    public ?string $switchedPackageName = null;
+
     /** @var array<int, string> */
     public array $steps = ['timing', 'containers', 'addons', 'keepsakes', 'details', 'payment'];
 
@@ -662,6 +665,47 @@ new class extends Component
         $this->dispatch('cart-updated');
     }
 
+    /**
+     * A higher package that would cost the family the same as, or less than,
+     * what they've chosen, when the store suggests one.
+     *
+     * @return array{package: Product, savings_cents: int, covered_names: array<int, string>}|null
+     */
+    public function packageSavings(): ?array
+    {
+        if (! $this->storeModel()->suggests_package_savings || $this->isALaCarte()) {
+            return null;
+        }
+
+        return $this->cart()->packageSavings($this->packages());
+    }
+
+    /**
+     * Switch to the suggested package, keeping everything the family has chosen.
+     */
+    public function switchToSuggestedPackage(): void
+    {
+        $suggestion = $this->packageSavings();
+
+        if (! $suggestion) {
+            return;
+        }
+
+        $this->cart()->switchPackageKeepingSelections($suggestion['package']);
+        $this->switchedPackageName = $suggestion['package']->name;
+        $this->syncFromCart();
+        $this->dispatch('cart-updated');
+    }
+
+    public function dismissPackageSuggestion(): void
+    {
+        $suggestion = $this->packageSavings();
+
+        if ($suggestion) {
+            $this->cart()->dismissPackageSuggestion($suggestion['package']);
+        }
+    }
+
     public function selectContainer(int $productId, ?int $variantId = null): void
     {
         $product = $this->containers()->firstWhere('id', $productId);
@@ -883,11 +927,13 @@ new class extends Component
             return;
         }
 
+        $this->switchedPackageName = null;
         $this->step = 'keepsakes';
     }
 
     public function goToDetails(): void
     {
+        $this->switchedPackageName = null;
         $this->step = 'details';
     }
 
@@ -905,6 +951,7 @@ new class extends Component
 
         $this->step = $step;
         $this->clientSecret = null;
+        $this->switchedPackageName = null;
     }
 
     /**
@@ -1551,6 +1598,8 @@ new class extends Component
             @endif
             <flux:error name="options" :deep="false" class="mt-2" />
 
+            <x-storefront.package-savings-note :suggestion="$this->packageSavings()" :switched-package-name="$switchedPackageName" />
+
             <div class="mt-8 flex items-center justify-between">
                 <flux:button variant="ghost" wire:click="backTo('containers')">{{ __('Back') }}</flux:button>
                 <flux:button variant="primary" class="!bg-store hover:!bg-store-hover !text-store-foreground" wire:click="goToKeepsakes">
@@ -1645,6 +1694,8 @@ new class extends Component
                     <img x-bind:src="zoom?.src" x-bind:alt="zoom?.name" class="max-h-full max-w-full rounded-lg object-contain shadow-2xl" x-on:click.stop>
                 </div>
             </div>
+
+            <x-storefront.package-savings-note :suggestion="$this->packageSavings()" :switched-package-name="$switchedPackageName" />
 
             <div class="mt-8 flex items-center justify-between">
                 <flux:button variant="ghost" wire:click="backTo('addons')">{{ __('Back') }}</flux:button>
