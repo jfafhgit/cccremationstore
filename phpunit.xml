@@ -20,6 +20,22 @@
     <php>
         <ini name="memory_limit" value="1G"/>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_URL" value="https://cccremationstore.test"/>
+        <env name="APP_ROOT_DOMAIN" value="cccremationstore.test"/>
+        <env name="WORKOS_CLIENT_ID" value="client_test"/>
+        <env name="WORKOS_API_KEY" value="sk_test_workos"/>
+        <env name="WORKOS_REDIRECT_URL" value="https://cccremationstore.test/authenticate"/>
+        <env name="WORKOS_STAFF_REDIRECT_URL" value=""/>
+        <env name="STRIPE_SECRET_KEY" value=""/>
+        <env name="STRIPE_PUBLISHABLE_KEY" value=""/>
+        <env name="STRIPE_WEBHOOK_SECRET" value=""/>
+        <env name="STRIPE_TEST_SECRET_KEY" value=""/>
+        <env name="STRIPE_TEST_PUBLISHABLE_KEY" value=""/>
+        <env name="STRIPE_TEST_WEBHOOK_SECRET" value=""/>
+        <env name="STRIPE_TEST_PLATFORM_WEBHOOK_SECRET" value=""/>
+        <env name="STRIPE_LIVE_SECRET_KEY" value=""/>
+        <env name="STRIPE_LIVE_PUBLISHABLE_KEY" value=""/>
+        <env name="STRIPE_LIVE_WEBHOOK_SECRET" value=""/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
