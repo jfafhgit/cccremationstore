@@ -215,10 +215,10 @@ class StripeWebhookController extends Controller
         /** @var Account $account */
         $account = $event->data->object;
 
-        $storeAccount = StoreStripeAccount::where('stripe_account_id', $account->id)->where('mode', $mode)->first();
-
-        if ($storeAccount) {
-            $stripeConnect->syncAccountStatus($storeAccount);
-        }
+        // Several stores can share one account, so each of them is synced.
+        StoreStripeAccount::where('stripe_account_id', $account->id)
+            ->where('mode', $mode)
+            ->get()
+            ->each(fn (StoreStripeAccount $storeAccount) => $stripeConnect->syncAccountStatus($storeAccount));
     }
 }

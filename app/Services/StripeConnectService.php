@@ -118,6 +118,74 @@ class StripeConnectService
     }
 
     /**
+     * Take payments for this store through another store's Stripe account in
+     * this mode, for locations of one business that share a bank account, so
+     * they onboard with Stripe once. Payouts for all of them land together;
+     * each order still records its store. Only between stores of the same
+     * type, since pre-need money must stay apart from at-need money.
+     */
+    public function linkSharedAccount(Store $store, StripeMode $mode, Store $source): StoreStripeAccount
+    {
+        $sourceAccount = $source->stripeAccountFor($mode);
+        $account = $store->stripeAccountFor($mode);
+
+        if ($source->is($store) || ! $sourceAccount->isReady()) {
+            throw new \RuntimeException('Pick another store whose Stripe account can already take payments.');
+        }
+
+        if ($source->sale_type !== $store->sale_type) {
+            throw new \RuntimeException('Pre-need and at-need stores cannot share a Stripe account.');
+        }
+
+        if ($account->stripe_account_id) {
+            throw new \RuntimeException('This store already has its own Stripe account in this mode.');
+        }
+
+        $account->forceFill([
+            'stripe_account_id' => $sourceAccount->stripe_account_id,
+            'stripe_details_submitted' => $sourceAccount->stripe_details_submitted,
+            'stripe_charges_enabled' => $sourceAccount->stripe_charges_enabled,
+            'stripe_payouts_enabled' => $sourceAccount->stripe_payouts_enabled,
+            // This store's own domain still needs registering with the account.
+            'stripe_payment_method_domain' => null,
+        ])->save();
+
+        $store->unsetRelation('stripeAccounts');
+
+        return $this->ensurePaymentMethodDomain($account);
+    }
+
+    /**
+     * Stop taking this store's payments through the Stripe account it shares
+     * with other stores. The account itself carries on for them. A live store
+     * keeps its live account until it's switched back to test mode.
+     */
+    public function unlinkSharedAccount(Store $store, StripeMode $mode): StoreStripeAccount
+    {
+        $account = $store->stripeAccountFor($mode);
+
+        if ($account->otherStoresSharing()->isEmpty()) {
+            throw new \RuntimeException('This store\'s Stripe account is not shared with another store.');
+        }
+
+        if ($mode === StripeMode::Live && $store->stripe_mode === StripeMode::Live) {
+            throw new \RuntimeException('Switch the store back to test mode before it stops sharing its live Stripe account.');
+        }
+
+        $account->forceFill([
+            'stripe_account_id' => null,
+            'stripe_details_submitted' => false,
+            'stripe_charges_enabled' => false,
+            'stripe_payouts_enabled' => false,
+            'stripe_payment_method_domain' => null,
+        ])->save();
+
+        $store->unsetRelation('stripeAccounts');
+
+        return $account;
+    }
+
+    /**
      * Refresh the account's cached status. Call this after the merchant
      * returns from onboarding, and from the account.updated webhook.
      */

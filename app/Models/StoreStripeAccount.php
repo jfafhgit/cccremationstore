@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\StripeMode;
 use Database\Factories\StoreStripeAccountFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -62,6 +64,27 @@ class StoreStripeAccount extends Model
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class)->withTrashed();
+    }
+
+    /**
+     * The other stores taking payments through this same Stripe account in
+     * this mode, for locations of one business that share it.
+     *
+     * @return Collection<int, Store>
+     */
+    public function otherStoresSharing(): Collection
+    {
+        if (! $this->stripe_account_id) {
+            return new Collection;
+        }
+
+        return Store::query()
+            ->whereKeyNot($this->store_id)
+            ->whereHas('stripeAccounts', fn (Builder $query) => $query
+                ->where('mode', $this->mode)
+                ->where('stripe_account_id', $this->stripe_account_id))
+            ->orderBy('name')
+            ->get();
     }
 
     /**

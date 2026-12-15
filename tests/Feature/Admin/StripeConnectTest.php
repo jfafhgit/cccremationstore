@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\StoreSaleType;
 use App\Enums\StripeMode;
 use App\Models\Store;
 use App\Models\StoreStripeAccount;
@@ -159,4 +160,95 @@ test('a store with a ready live account can go live and switch back to test', fu
     $component->call('switchStripeMode', 'test');
 
     expect($store->fresh()->stripe_mode)->toBe(StripeMode::Test);
+});
+
+test('an admin can share another store\'s ready stripe account', function () {
+    $source = Store::factory()->stripeConnected(StripeMode::Live)->create(['name' => 'Riverside']);
+    $sourceAccount = $source->stripeAccountFor(StripeMode::Live);
+    $store = Store::factory()->create();
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->set('shareStripeFrom.live', (string) $source->id)
+        ->call('shareStripeAccount', 'live')
+        ->assertHasNoErrors()
+        ->assertSee('Shared with: Riverside');
+
+    $account = $store->fresh()->stripeAccountFor(StripeMode::Live);
+    expect($account->stripe_account_id)->toBe($sourceAccount->stripe_account_id)
+        ->and($account->isReady())->toBeTrue()
+        ->and($sourceAccount->fresh()->otherStoresSharing()->pluck('id')->all())->toBe([$store->id]);
+});
+
+test('a stripe account cannot be shared when it is not allowed', function (Closure $makeSource, Closure $prepareStore) {
+    $source = $makeSource();
+    $store = Store::factory()->create();
+    $prepareStore($store);
+    $accountBefore = $store->stripeAccountFor(StripeMode::Test)->stripe_account_id;
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->set('shareStripeFrom.test', (string) $source->id)
+        ->call('shareStripeAccount', 'test')
+        ->assertHasErrors('shareStripeFrom.test');
+
+    expect($store->fresh()->stripeAccountFor(StripeMode::Test)->stripe_account_id)->toBe($accountBefore);
+})->with([
+    'pre-need with at-need' => [
+        fn () => Store::factory()->stripeConnected()->create(['sale_type' => StoreSaleType::PreNeed]),
+        fn (Store $store) => null,
+    ],
+    'an account still onboarding' => [
+        fn () => StoreStripeAccount::factory()->unfinished()->create()->store,
+        fn (Store $store) => null,
+    ],
+    'a store that already has its own account' => [
+        fn () => Store::factory()->stripeConnected()->create(),
+        fn (Store $store) => StoreStripeAccount::factory()->unfinished()->for($store)->create(),
+    ],
+]);
+
+test('stopping sharing unlinks only this store', function () {
+    $source = Store::factory()->stripeConnected()->create();
+    $store = Store::factory()->create();
+    app(StripeConnectService::class)->linkSharedAccount($store, StripeMode::Test, $source);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->call('stopSharingStripeAccount', 'test');
+
+    expect($store->fresh()->stripeAccountFor(StripeMode::Test)->stripe_account_id)->toBeNull()
+        ->and($source->fresh()->stripeAccountFor(StripeMode::Test)->isReady())->toBeTrue();
+});
+
+test('a live store keeps sharing its live stripe account until it switches back to test', function () {
+    $source = Store::factory()->stripeConnected(StripeMode::Live)->create();
+    $store = Store::factory()->create(['stripe_mode' => StripeMode::Live]);
+    app(StripeConnectService::class)->linkSharedAccount($store, StripeMode::Live, $source);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->call('stopSharingStripeAccount', 'live');
+
+    expect($store->fresh()->stripeAccountFor(StripeMode::Live)->isReady())->toBeTrue();
+});
+
+test('a store sharing a stripe account cannot change its store type', function () {
+    $source = Store::factory()->stripeConnected()->create();
+    $store = Store::factory()->create();
+    app(StripeConnectService::class)->linkSharedAccount($store, StripeMode::Test, $source);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->set('saleType', StoreSaleType::PreNeed->value)
+        ->call('save')
+        ->assertHasErrors('saleType');
+
+    expect($store->fresh()->sale_type)->toBe(StoreSaleType::AtNeed);
+});
+
+test('an account.updated webhook syncs every store sharing the account', function () {
+    $this->stripeAccount->account = [...$this->stripeAccount->account, 'charges_enabled' => false];
+    $accounts = StoreStripeAccount::factory()->count(2)->create(['stripe_account_id' => 'acct_test123']);
+
+    $this->postJson(route('stripe.webhook'), stripeEvent('account.updated', 'acct_test123', $this->stripeAccount->account))
+        ->assertOk();
+
+    expect($accounts->map(fn (StoreStripeAccount $account): bool => $account->fresh()->stripe_charges_enabled)->all())
+        ->toBe([false, false]);
 });

@@ -8,7 +8,10 @@ use App\Enums\StoreStatus;
 use App\Enums\StoreUserRole;
 use App\Enums\StripeMode;
 use App\Models\Store;
+use App\Models\StoreStripeAccount;
 use App\Models\StoreUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use App\Notifications\StripeSetupRequestNotification;
 use Flux\Flux;
 use Illuminate\Support\Facades\Notification;
@@ -134,6 +137,13 @@ new class extends Component
 
     public string $staffRole = 'staff';
 
+    /**
+     * Per mode, the store whose Stripe account this one should share.
+     *
+     * @var array{live: string, test: string}
+     */
+    public array $shareStripeFrom = ['live' => '', 'test' => ''];
+
     public string $duplicateName = '';
 
     public string $duplicateSlug = '';
@@ -232,6 +242,13 @@ new class extends Component
         ], [
             'brandPrimaryColor.regex' => __('Enter the brand color as a hex code, like #29564b.'),
         ]);
+
+        // Stores sharing a Stripe account are all one type; changing one would mix pre-need and at-need money.
+        if ($validated['saleType'] !== $this->currentStore->sale_type->value && $this->sharesStripeAccount()) {
+            $this->addError('saleType', __('This store shares a Stripe account with another store. Stop sharing it before changing the store type.'));
+
+            return;
+        }
 
         $this->currentStore->update([
             'name' => $validated['name'],
@@ -632,6 +649,71 @@ new class extends Component
         Flux::toast(variant: 'success', text: $mode === StripeMode::Live
             ? __('The storefront now takes real payments.')
             : __('The storefront is now in test mode. No real charges are made.'));
+    }
+
+    /**
+     * Other stores of the same type whose Stripe account in this mode can
+     * take payments, for this store to share.
+     *
+     * @return Collection<int, Store>
+     */
+    public function stripeShareOptions(StripeMode $mode): Collection
+    {
+        return Store::query()
+            ->whereKeyNot($this->currentStore->id)
+            ->where('sale_type', $this->currentStore->sale_type)
+            ->whereHas('stripeAccounts', fn (Builder $query) => $query
+                ->where('mode', $mode)
+                ->whereNotNull('stripe_account_id')
+                ->where('stripe_charges_enabled', true))
+            ->with('stripeAccounts')
+            ->orderBy('name')
+            ->get();
+    }
+
+    public function sharesStripeAccount(): bool
+    {
+        return $this->currentStore->stripeAccounts
+            ->contains(fn (StoreStripeAccount $account): bool => $account->otherStoresSharing()->isNotEmpty());
+    }
+
+    public function shareStripeAccount(StripeConnectService $stripeConnect, string $mode): void
+    {
+        $mode = StripeMode::from($mode);
+        $source = Store::find($this->shareStripeFrom[$mode->value] ?? null);
+
+        if (! $source) {
+            $this->addError("shareStripeFrom.{$mode->value}", __('Pick a store to share with.'));
+
+            return;
+        }
+
+        try {
+            $stripeConnect->linkSharedAccount($this->currentStore, $mode, $source);
+        } catch (\RuntimeException $e) {
+            $this->addError("shareStripeFrom.{$mode->value}", __($e->getMessage()));
+
+            return;
+        }
+
+        $this->shareStripeFrom[$mode->value] = '';
+
+        Flux::toast(variant: 'success', text: __('This store now takes payments through :store\'s Stripe account.', ['store' => $source->name]));
+    }
+
+    public function stopSharingStripeAccount(StripeConnectService $stripeConnect, string $mode): void
+    {
+        $mode = StripeMode::from($mode);
+
+        try {
+            $stripeConnect->unlinkSharedAccount($this->currentStore, $mode);
+        } catch (\RuntimeException $e) {
+            Flux::toast(variant: 'danger', text: __($e->getMessage()));
+
+            return;
+        }
+
+        Flux::toast(variant: 'success', text: __('This store no longer shares that Stripe account. Connect or share an account to take payments again.'));
     }
 }; ?>
 
@@ -1123,6 +1205,41 @@ new class extends Component
                             <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Details submitted:') }} {{ $stripeAccount->stripe_details_submitted ? __('Yes') : __('No') }}</p>
                         @endif
 
+                        @php($sharingStores = $stripeAccount->otherStoresSharing())
+                        @if ($sharingStores->isNotEmpty())
+                            <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Shared with:') }} {{ $sharingStores->pluck('name')->join(', ') }}</p>
+                            <flux:text class="mt-1 text-xs">{{ __('Payouts for all of these stores land together in this account\'s bank account.') }}</flux:text>
+                            <flux:button
+                                size="sm"
+                                variant="ghost"
+                                class="mt-2 w-full"
+                                wire:click="stopSharingStripeAccount('{{ $mode->value }}')"
+                                wire:confirm="{{ __('Stop sharing this Stripe account? This store won\'t be able to take payments in this mode until it connects or shares an account again. The other stores are not affected.') }}"
+                            >
+                                {{ __('Stop sharing') }}
+                            </flux:button>
+                        @elseif (! $stripeAccount->stripe_account_id && ($shareOptions = $this->stripeShareOptions($mode))->isNotEmpty())
+                            <flux:field class="mt-3">
+                                <flux:label>{{ __('Share another store\'s account') }}</flux:label>
+                                <div class="flex gap-2">
+                                    <flux:select size="sm" wire:model="shareStripeFrom.{{ $mode->value }}" :placeholder="__('Choose a store')">
+                                        @foreach ($shareOptions as $option)
+                                            <flux:select.option :value="$option->id">{{ $option->name }} ({{ __('ending') }} {{ substr($option->stripeAccountFor($mode)->stripe_account_id, -4) }})</flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                    <flux:button
+                                        size="sm"
+                                        wire:click="shareStripeAccount('{{ $mode->value }}')"
+                                        wire:confirm="{{ __('Take this store\'s payments through the chosen store\'s Stripe account? Payouts for both stores will land together in that account\'s bank account.') }}"
+                                    >
+                                        {{ __('Share') }}
+                                    </flux:button>
+                                </div>
+                                <flux:description>{{ __('For locations of the same business that share a bank account, so they set up Stripe once.') }}</flux:description>
+                                <flux:error name="shareStripeFrom.{{ $mode->value }}" />
+                            </flux:field>
+                        @endif
+
                         @if ($mode === StripeMode::Live && ! $stripeAccount->isReady())
                             <flux:text class="mt-3 text-xs">{{ __('The funeral home\'s owner connects their own Stripe account from Payments in their staff portal. Email them a reminder, or connect it here if you manage their Stripe account yourself.') }}</flux:text>
                             <flux:button
@@ -1201,12 +1318,12 @@ new class extends Component
                     </form>
                 @endif
 
-                <ul class="mt-4 space-y-2">
+                <ul class="mt-4 divide-y divide-zinc-100 dark:divide-zinc-700">
                     @forelse ($currentStore->staff()->withCount('stores')->get() as $staff)
-                        <li class="flex items-center justify-between text-sm" wire:key="staff-{{ $staff->id }}">
-                            <div>
+                        <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0" wire:key="staff-{{ $staff->id }}">
+                            <div class="min-w-0 flex-1 basis-56">
                                 <p class="font-medium text-zinc-800 dark:text-zinc-100">{{ $staff->name }}</p>
-                                <p class="text-xs text-zinc-400">{{ $staff->email }} &middot; {{ $staff->membership->role->value }}</p>
+                                <p class="text-xs text-zinc-400"><span class="break-all">{{ $staff->email }}</span> &middot; {{ $staff->membership->role->value }}</p>
                                 @unless ($staff->membership->receives_order_emails)
                                     <p class="text-xs text-zinc-400">{{ __('No order emails') }}</p>
                                 @endunless
@@ -1219,7 +1336,7 @@ new class extends Component
                                     </p>
                                 @endunless
                             </div>
-                            <div class="flex shrink-0 gap-1">
+                            <div class="-mx-2 flex flex-wrap gap-1">
                                 @unless ($staff->hasAcceptedInvitation())
                                     <flux:button size="sm" variant="ghost" wire:click="sendStaffInvitation({{ $staff->id }})">
                                         {{ $staff->invited_at ? __('Resend invitation') : __('Send invitation') }}
