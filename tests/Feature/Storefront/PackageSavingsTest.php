@@ -133,14 +133,14 @@ test('switching packages keeps the container and every quantity the family chose
 
 test('the add-ons step offers the cheaper package and switches to it without losing selections', function () {
     $component = addonsStepWith($this->simple, $this->service, $this->obituary)
-        ->assertSee('The Memorial package would cost $600.00 less')
+        ->assertSee('The Memorial package would cost $600 less')
         ->assertSee('It includes Memorial service and Obituary');
 
     $component->call('switchToSuggestedPackage');
 
     $component->assertSet('packageId', $this->memorial->id)
         ->assertSee('You\'re now on the Memorial package.')
-        ->assertDontSee('would cost $600.00 less');
+        ->assertDontSee('would cost $600 less');
     expect((new Cart($this->store))->subtotalCents())->toBe(150000);
 });
 
@@ -153,18 +153,18 @@ test('the note says when a higher package costs the same', function () {
 
 test('a dismissed suggestion is not shown again', function () {
     $component = addonsStepWith($this->simple, $this->service, $this->obituary)
-        ->assertSee('would cost $600.00 less');
+        ->assertSee('would cost $600 less');
 
     $component->call('dismissPackageSuggestion');
 
-    $component->assertDontSee('would cost $600.00 less');
+    $component->assertDontSee('would cost $600 less');
     expect((new Cart($this->store))->state()['package']['product_id'])->toBe($this->simple->id);
 });
 
 test('the keepsakes step also shows the note', function () {
     addonsStepWith($this->simple, $this->service, $this->obituary)
         ->call('goToKeepsakes')
-        ->assertSee('The Memorial package would cost $600.00 less');
+        ->assertSee('The Memorial package would cost $600 less');
 });
 
 test('no note is shown when the store does not suggest package savings', function () {

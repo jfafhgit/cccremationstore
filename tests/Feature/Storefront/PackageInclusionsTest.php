@@ -392,7 +392,7 @@ test('the wizard shows when only the service fee is included', function () {
         ->call('selectPackage', $this->basic->id)
         ->call('goToContainers')
         ->call('goToAddons')
-        ->assertSee('Service fee included, then $15.00 per copy');
+        ->assertSee('Service fee included, then $15 per copy');
 });
 
 test('when only the service fee is included the family must choose how many they need', function () {

@@ -42,8 +42,8 @@ function addonsStepFor(Product $package)
 
 test('without an included option the choose-one item works as before', function () {
     $component = addonsStepFor($this->basic)
-        ->assertSee('$250.00')
-        ->assertSee('$600.00');
+        ->assertSee('$250')
+        ->assertSee('$600');
 
     expect($component->instance()->extras()->firstWhere('id', $this->care->id)->variants->pluck('id')->all())
         ->toBe([$this->refrigeration->id, $this->embalming->id])
@@ -53,7 +53,7 @@ test('without an included option the choose-one item works as before', function 
 test('an included option is selected for the family, with upgrades priced at the difference', function () {
     $component = addonsStepFor($this->standard)
         ->assertSee('Upgrade available')
-        ->assertSee('+$350.00');
+        ->assertSee('+$350');
 
     expect((new Cart($this->store))->selectedVariantId($this->care->id))->toBe($this->refrigeration->id);
 
@@ -153,7 +153,7 @@ test('a package can include the family\'s choice of any option, covering the low
 
     expect((new Cart($this->store))->selectedVariantId($handling->id))->toBeNull()
         ->and($component->instance()->optionPriceLabel($handling, $ship))->toBe('Included')
-        ->and($component->instance()->optionPriceLabel($handling, $courier))->toBe('+$20.00');
+        ->and($component->instance()->optionPriceLabel($handling, $courier))->toBe('+$20');
 
     $component->call('selectExtraOption', $handling->id, null)
         ->call('selectExtraOption', $this->care->id, $this->refrigeration->id)

@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\Storage;
  * @property bool $offers_family_provided_urn
  * @property bool $charges_for_family_provided_urn
  * @property int $family_provided_urn_price_cents
+ * @property bool $shows_family_provided_urn_sixth
  * @property bool $offers_away_from_home_protection
  * @property int $away_from_home_protection_price_cents
  * @property bool $preselect_away_from_home_protection
@@ -96,6 +97,7 @@ class Store extends Model
         'offers_family_provided_urn' => false,
         'charges_for_family_provided_urn' => false,
         'family_provided_urn_price_cents' => 0,
+        'shows_family_provided_urn_sixth' => false,
         'offers_away_from_home_protection' => false,
         'away_from_home_protection_price_cents' => 0,
         'preselect_away_from_home_protection' => false,
@@ -124,6 +126,7 @@ class Store extends Model
         'offers_family_provided_urn',
         'charges_for_family_provided_urn',
         'family_provided_urn_price_cents',
+        'shows_family_provided_urn_sixth',
         'offers_away_from_home_protection',
         'away_from_home_protection_price_cents',
         'preselect_away_from_home_protection',
@@ -168,6 +171,7 @@ class Store extends Model
             'offers_family_provided_urn' => 'boolean',
             'charges_for_family_provided_urn' => 'boolean',
             'family_provided_urn_price_cents' => 'integer',
+            'shows_family_provided_urn_sixth' => 'boolean',
             'offers_away_from_home_protection' => 'boolean',
             'away_from_home_protection_price_cents' => 'integer',
             'preselect_away_from_home_protection' => 'boolean',

@@ -45,7 +45,7 @@ test('packages are hidden until a city is chosen', function () {
 test('only the packages offered in the chosen city are shown, at that city\'s price', function () {
     wizardInCity($this->peoria)
         ->assertSee('Direct Cremation')
-        ->assertSee('$1,350.00')
+        ->assertSee('$1,350')
         ->assertDontSee('Memorial Package');
 });
 
@@ -127,7 +127,7 @@ test('a store with location pricing turned on but no cities uses regular package
     $this->store->locations()->delete();
 
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
-        ->assertSee('$3,000.00')
+        ->assertSee('$3,000')
         ->call('selectPackage', $this->memorial->id);
 
     expect((new Cart($this->store))->subtotalCents())->toBe(300000);

@@ -222,7 +222,19 @@ class Product extends Model
 
     public function priceInDollars(): string
     {
-        return number_format($this->price_cents / 100, 2);
+        return self::dollarsLabel($this->price_cents, withSign: false);
+    }
+
+    /**
+     * A price as shown on product cards outside the cart: whole dollars
+     * without the ".00" (e.g. "$1,250"), keeping the cents only when there
+     * are some (e.g. "$12.50").
+     */
+    public static function dollarsLabel(int $cents, bool $withSign = true): string
+    {
+        $amount = number_format($cents / 100, $cents % 100 === 0 ? 0 : 2);
+
+        return $withSign ? '$'.$amount : $amount;
     }
 
     public function hasPerUnitPricing(): bool
@@ -231,7 +243,7 @@ class Product extends Model
     }
 
     /**
-     * Human-readable price, e.g. "$250.00 + $15.00 per copy" for per-unit items.
+     * Human-readable price, e.g. "$250 + $15 per copy" for per-unit items.
      */
     public function priceLabel(): string
     {
@@ -240,7 +252,7 @@ class Product extends Model
         }
 
         $label = $this->per_unit_label ?: 'each';
-        $unit = number_format($this->per_unit_price_cents / 100, 2);
+        $unit = self::dollarsLabel($this->per_unit_price_cents, withSign: false);
 
         return $this->price_cents > 0
             ? '$'.$this->priceInDollars().' + $'.$unit.' '.($this->per_unit_label ? 'per '.$label : $label)

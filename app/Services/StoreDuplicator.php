@@ -41,6 +41,7 @@ class StoreDuplicator
         'offers_family_provided_urn',
         'charges_for_family_provided_urn',
         'family_provided_urn_price_cents',
+        'shows_family_provided_urn_sixth',
         'offers_away_from_home_protection',
         'away_from_home_protection_price_cents',
         'preselect_away_from_home_protection',

@@ -67,6 +67,9 @@ new class extends Component
     /** The family provided urn charge in dollars, e.g. "150.00". */
     public string $familyProvidedUrnPrice = '';
 
+    /** Show the family provided urn 6th (last of the first 6 urns) instead of at the very end. */
+    public bool $showsFamilyProvidedUrnSixth = false;
+
     public bool $offersAwayFromHomeProtection = false;
 
     /** The Away from Home Protection price in dollars, e.g. "395.00". */
@@ -171,6 +174,7 @@ new class extends Component
         $this->familyProvidedUrnPrice = $store->family_provided_urn_price_cents > 0
             ? number_format($store->family_provided_urn_price_cents / 100, 2, '.', '')
             : '';
+        $this->showsFamilyProvidedUrnSixth = $store->shows_family_provided_urn_sixth;
         $this->offersAwayFromHomeProtection = $store->offers_away_from_home_protection;
         $this->awayFromHomeProtectionPrice = $store->away_from_home_protection_price_cents > 0
             ? number_format($store->away_from_home_protection_price_cents / 100, 2, '.', '')
@@ -216,6 +220,7 @@ new class extends Component
             'offersFamilyProvidedContainer' => ['boolean'],
             'offersFamilyProvidedUrn' => ['boolean'],
             'chargesForFamilyProvidedUrn' => ['boolean'],
+            'showsFamilyProvidedUrnSixth' => ['boolean'],
             'familyProvidedUrnPrice' => [Rule::requiredIf($this->offersFamilyProvidedUrn && $this->chargesForFamilyProvidedUrn), 'nullable', 'numeric', 'min:0.01', 'max:100000'],
             'offersAwayFromHomeProtection' => ['boolean'],
             'preselectAwayFromHomeProtection' => ['boolean'],
@@ -269,6 +274,7 @@ new class extends Component
             'family_provided_urn_price_cents' => filled($validated['familyProvidedUrnPrice'])
                 ? (int) round(((float) $validated['familyProvidedUrnPrice']) * 100)
                 : $this->currentStore->family_provided_urn_price_cents,
+            'shows_family_provided_urn_sixth' => $validated['showsFamilyProvidedUrnSixth'],
             'offers_away_from_home_protection' => $validated['offersAwayFromHomeProtection'],
             'preselect_away_from_home_protection' => $validated['preselectAwayFromHomeProtection'],
             'suggests_package_savings' => $validated['suggestsPackageSavings'],
@@ -1061,9 +1067,12 @@ new class extends Component
                                             </div>
                                         @endif
                                     </div>
+                                    <div class="ml-7">
+                                        <flux:checkbox wire:model="showsFamilyProvidedUrnSixth" :label="__('Show the family provided urn 6th, as the last of the first 6 urns, instead of at the very end')" />
+                                    </div>
                                 @endif
                             </div>
-                            <flux:description>{{ __('Adds an option at the end of the cremation containers or urns, after every other option whatever the sort order, explaining that the family brings their own to the facility before cremation. Both are no charge unless you charge for the family provided urn, which covers the care, processing, and placement of the cremains into it.') }}</flux:description>
+                            <flux:description>{{ __('Adds an option at the end of the cremation containers or urns, after every other option whatever the sort order, explaining that the family brings their own to the facility before cremation. The urn can instead show 6th, so it is seen without "Show more urns". Both are no charge unless you charge for the family provided urn, which covers the care, processing, and placement of the cremains into it.') }}</flux:description>
                             <flux:error name="familyProvidedUrnPrice" />
                         </flux:field>
                         <flux:field>

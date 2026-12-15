@@ -111,7 +111,12 @@ test('ordinary items can still be removed', function () {
 });
 
 test('the price label describes per-unit pricing', function () {
-    expect($this->certificates->priceLabel())->toBe('$250.00 + $15.00 per copy');
+    expect($this->certificates->priceLabel())->toBe('$250 + $15 per copy');
+});
+
+test('product prices drop the cents only when they are whole dollars', function () {
+    expect(Product::dollarsLabel(125000))->toBe('$1,250')
+        ->and(Product::dollarsLabel(1250))->toBe('$12.50');
 });
 
 test('a required container slot cannot be cleared once selected', function () {

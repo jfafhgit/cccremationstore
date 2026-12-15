@@ -75,9 +75,9 @@ test('an allowance line is limited to a single quantity', function () {
 test('the keepsakes step shows how much of the allowance is left', function () {
     Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
         ->set('step', 'keepsakes')
-        ->assertSeeInOrder(['Legacy Touch Allowance', '$300.00 left', 'of $300.00'])
+        ->assertSeeInOrder(['Legacy Touch Allowance', '$300 left', 'of $300'])
         ->call('setKeepsakeQty', $this->pendant->id, null, 1)
-        ->assertSee('$100.00 left');
+        ->assertSee('$100 left');
 });
 
 test('the order records the allowance under the allowance product name', function () {

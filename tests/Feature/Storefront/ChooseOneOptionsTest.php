@@ -36,7 +36,7 @@ function wizardAtAddons(Product $package)
 test('choosing an option replaces the previously chosen one', function () {
     wizardAtAddons($this->package)
         ->assertSee('Package and ship')
-        ->assertSee('$75.00')
+        ->assertSee('$75')
         ->call('selectExtraOption', $this->handling->id, $this->pickUp->id)
         ->call('selectExtraOption', $this->handling->id, $this->ship->id);
 

@@ -341,9 +341,9 @@ test('an add-on with a quantity selector shows its live total', function () {
         ->call('goToContainers')
         ->call('goToAddons')
         ->call('toggleExtra', $addon->id)
-        ->assertSee('Total: $25.00')
+        ->assertSee('Total: $25')
         ->call('setKeepsakeQty', $addon->id, null, 3)
-        ->assertSee('Total: $75.00');
+        ->assertSee('Total: $75');
 });
 
 test('the embedded storefront has its own cart button since it has no header', function () {
@@ -463,7 +463,7 @@ describe('a pre-need store', function () {
             ->call('goToContainers')
             ->call('goToAddons')
             ->assertSee('Away from Home Protection')
-            ->assertSee('$395.00')
+            ->assertSee('$395')
             ->call('toggleExtra', $protection->id)
             ->call('goToKeepsakes')
             ->call('goToDetails')
@@ -739,6 +739,38 @@ test('the family provided urn is always the last option, can be chosen, and is n
     $component->call('selectUrn', $familyUrn->id)->assertSet('urnId', $familyUrn->id);
 });
 
+test('the family provided urn can show 6th, as the last of the first page of urns', function () {
+    $this->store->update([
+        'offers_family_provided_urn' => true,
+        'shows_family_provided_urn_sixth' => true,
+        'settings' => [...($this->store->settings ?? []), 'product_sort' => [ProductCategory::Urn->value => 'price']],
+    ]);
+    $this->store->syncFamilyProvidedProducts();
+    $familyUrn = $this->store->products()->where('is_family_provided', true)->sole();
+    $urnIds = collect(range(1, 7))
+        ->map(fn (int $position) => Product::factory()->for($this->store)->category(ProductCategory::Urn)->create(['price_cents' => $position * 1000])->id);
+
+    $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+        ->call('selectPackage', $this->package->id)
+        ->call('goToContainers');
+
+    expect($component->instance()->urns()->pluck('id')->all())
+        ->toBe([...$urnIds->take(5), $familyUrn->id, ...$urnIds->slice(5)]);
+});
+
+test('a family provided urn set to show 6th is last when there are fewer than 6 urns', function () {
+    $this->store->update(['offers_family_provided_urn' => true, 'shows_family_provided_urn_sixth' => true]);
+    $this->store->syncFamilyProvidedProducts();
+    $familyUrn = $this->store->products()->where('is_family_provided', true)->sole();
+    $urn = Product::factory()->for($this->store)->category(ProductCategory::Urn)->create();
+
+    $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
+        ->call('selectPackage', $this->package->id)
+        ->call('goToContainers');
+
+    expect($component->instance()->urns()->pluck('id')->all())->toBe([$urn->id, $familyUrn->id]);
+});
+
 test('a charged family provided urn shows its price and the urn disclosure, and the charge reaches the order', function () {
     $this->store->update([
         'offers_family_provided_urn' => true,
@@ -755,7 +787,7 @@ test('a charged family provided urn shows its price and the urn disclosure, and 
             'The price of our urns includes the care, processing, and placement of the cremains into the urn.',
             'Family Provided Urn',
             'The charge is for the care, processing, and placement of the cremains into the urn.',
-            '$125.00',
+            '$125',
         ])
         ->call('selectUrn', $familyUrn->id);
 
@@ -838,11 +870,11 @@ test('urns show what they cost on top of the package urn allowance', function ()
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page'])
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
-        ->assertSeeInOrder(['Covered urn', 'Included', 'Upgrade urn', '+ $150.00'])
-        ->assertDontSee('$350.00');
+        ->assertSeeInOrder(['Covered urn', 'Included', 'Upgrade urn', '+ $150'])
+        ->assertDontSee('$350');
 
     expect($component->instance()->slotPriceLabel($coveredUrn, 'urn'))->toBe('Included')
-        ->and($component->instance()->slotPriceLabel($upgradeUrn, 'urn'))->toBe('+ $150.00');
+        ->and($component->instance()->slotPriceLabel($upgradeUrn, 'urn'))->toBe('+ $150');
 });
 
 test('the family provided urn is not offered when the package has an urn allowance', function () {

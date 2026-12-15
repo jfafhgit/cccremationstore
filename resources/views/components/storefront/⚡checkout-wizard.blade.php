@@ -161,7 +161,7 @@ new class extends Component
             return $package->priceLabel();
         }
 
-        return '$'.number_format(($this->cart()->packagePriceCents($package) ?? $package->price_cents) / 100, 2);
+        return Product::dollarsLabel($this->cart()->packagePriceCents($package) ?? $package->price_cents);
     }
 
     public function usesLocationPricing(): bool
@@ -262,7 +262,8 @@ new class extends Component
      * Container / urn options, without those priced below the package's
      * allowance when the package asks for that. If that would hide every
      * option, all of them are shown so a required selection is still possible.
-     * The "family provided" option always comes last, whatever the sort, and
+     * The "family provided" option comes last, whatever the sort (or, for an
+     * urn when the store asks, 6th: the last of the first page of urns), and
      * only when the package has no allowance toward this slot (an allowance
      * means the package is paying toward one of the store's own).
      */
@@ -276,7 +277,19 @@ new class extends Component
             $options = $filtered->isNotEmpty() ? $filtered : $options;
         }
 
-        return $options->concat($allowanceCents > 0 ? [] : $familyProvided)->values();
+        $options = $options->values();
+
+        if ($allowanceCents > 0) {
+            return $options;
+        }
+
+        if ($category === ProductCategory::Urn && $this->storeModel()->shows_family_provided_urn_sixth) {
+            $firstPageCount = self::URNS_PER_PAGE - 1;
+
+            return $options->take($firstPageCount)->concat($familyProvided)->concat($options->slice($firstPageCount))->values();
+        }
+
+        return $options->concat($familyProvided)->values();
     }
 
     /**
@@ -304,7 +317,7 @@ new class extends Component
             return __('Included');
         }
 
-        return '+ $'.number_format(($product->price_cents - $allowanceCents) / 100, 2);
+        return '+ '.Product::dollarsLabel($product->price_cents - $allowanceCents);
     }
 
     /**
@@ -325,14 +338,14 @@ new class extends Component
 
         if ($includedQuantity === 0) {
             return __('Service fee included, then :price :unit', [
-                'price' => '$'.number_format($unitCents / 100, 2),
+                'price' => Product::dollarsLabel($unitCents),
                 'unit' => $unit,
             ]);
         }
 
         return __(':count included, then :price :unit', [
             'count' => $includedQuantity,
-            'price' => '$'.number_format($unitCents / 100, 2),
+            'price' => Product::dollarsLabel($unitCents),
             'unit' => $unit,
         ]);
     }
@@ -401,14 +414,14 @@ new class extends Component
         $creditCents = $this->cart()->packageOptionCreditCents($product->id);
 
         if ($creditCents === null) {
-            return '$'.number_format($product->optionPriceCents($option) / 100, 2);
+            return Product::dollarsLabel($product->optionPriceCents($option));
         }
 
         if ($this->isCoveredOption($product, $option)) {
             return __('Included');
         }
 
-        return '+$'.number_format(($product->optionPriceCents($option) - $creditCents) / 100, 2);
+        return '+'.Product::dollarsLabel($product->optionPriceCents($option) - $creditCents);
     }
 
     /**
@@ -447,7 +460,7 @@ new class extends Component
         $line = $this->cart()->allLines()->get($productId.'-0');
         $totalCents = $line ? $this->cart()->lineTotalCents($line) : 0;
 
-        return '$'.number_format($totalCents / 100, 2);
+        return Product::dollarsLabel($totalCents);
     }
 
     /**
@@ -1293,7 +1306,7 @@ new class extends Component
                     <div class="mb-3 space-y-1 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
                         <p>{{ $this->storeModel()->requires_container ? __('Required by law for dignified care and handling.') : __('Optional — you can also decide later.') }}</p>
                         @if ($this->allowanceCents('container') > 0)
-                            <p>{{ __('Your package includes a :amount allowance toward a cremation container.', ['amount' => '$'.number_format($this->allowanceCents('container') / 100, 2)]) }}</p>
+                            <p>{{ __('Your package includes a :amount allowance toward a cremation container.', ['amount' => \App\Models\Product::dollarsLabel($this->allowanceCents('container'))]) }}</p>
                         @endif
                     </div>
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -1341,7 +1354,7 @@ new class extends Component
                             <p>{{ __('An urn selection is required to continue.') }}</p>
                         @endif
                         @if ($this->allowanceCents('urn') > 0)
-                            <p>{{ __('Your package includes a :amount allowance toward an urn.', ['amount' => '$'.number_format($this->allowanceCents('urn') / 100, 2)]) }}</p>
+                            <p>{{ __('Your package includes a :amount allowance toward an urn.', ['amount' => \App\Models\Product::dollarsLabel($this->allowanceCents('urn'))]) }}</p>
                         @endif
                         @if ($this->storeModel()->chargesForFamilyProvidedUrn())
                             <p>{{ __('The price of our urns includes the care, processing, and placement of the cremains into the urn.') }}</p>
@@ -1627,8 +1640,8 @@ new class extends Component
                     <div class="flex items-baseline justify-between gap-3">
                         <p class="min-w-0 text-sm font-medium text-zinc-800">{{ $cart->keepsakeAllowanceLabel() }}</p>
                         <p class="shrink-0 text-right text-zinc-600">
-                            <span class="text-lg font-semibold text-brand-700">{{ __(':amount left', ['amount' => '$'.number_format($remainingCents / 100, 2)]) }}</span>
-                            <span class="text-xs">{{ __('of :amount', ['amount' => '$'.number_format($allowanceCents / 100, 2)]) }}</span>
+                            <span class="text-lg font-semibold text-brand-700">{{ __(':amount left', ['amount' => \App\Models\Product::dollarsLabel($remainingCents)]) }}</span>
+                            <span class="text-xs">{{ __('of :amount', ['amount' => \App\Models\Product::dollarsLabel($allowanceCents)]) }}</span>
                         </p>
                     </div>
                     <p class="mt-1 text-xs text-zinc-600">

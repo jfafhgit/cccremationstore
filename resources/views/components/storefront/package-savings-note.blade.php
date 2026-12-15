@@ -16,7 +16,7 @@
         <div class="min-w-0 flex-1">
             <p class="text-sm font-medium text-zinc-800">
                 {{ $suggestion['savings_cents'] > 0
-                    ? __('The :package package would cost $:amount less', ['package' => $suggestion['package']->name, 'amount' => number_format($suggestion['savings_cents'] / 100, 2)])
+                    ? __('The :package package would cost $:amount less', ['package' => $suggestion['package']->name, 'amount' => \App\Models\Product::dollarsLabel($suggestion['savings_cents'], withSign: false)])
                     : __('The :package package would cost the same', ['package' => $suggestion['package']->name]) }}
             </p>
             <p class="mt-1 text-sm text-zinc-600">

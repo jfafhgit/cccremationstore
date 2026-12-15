@@ -546,6 +546,21 @@ test('an admin can charge for the family provided urn', function () {
         ->and($urn->fresh()->description)->not->toContain('The charge is for');
 });
 
+test('an admin can show the family provided urn 6th', function () {
+    $store = Store::factory()->create();
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->set('offersFamilyProvidedUrn', true)
+        ->set('showsFamilyProvidedUrnSixth', true)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($store->fresh()->shows_family_provided_urn_sixth)->toBeTrue();
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->assertSet('showsFamilyProvidedUrnSixth', true);
+});
+
 test('a store can be set to suggest package savings to families', function () {
     $store = Store::factory()->create();
 
