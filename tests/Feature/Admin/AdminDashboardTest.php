@@ -534,7 +534,7 @@ test('an admin can charge for the family provided urn', function () {
     expect($store->fresh()->only(['charges_for_family_provided_urn', 'family_provided_urn_price_cents']))
         ->toBe(['charges_for_family_provided_urn' => true, 'family_provided_urn_price_cents' => 12550])
         ->and($urn->price_cents)->toBe(12550)
-        ->and($urn->description)->toContain('The charge is for the care, processing, and placement of the cremains into the urn.');
+        ->and($urn->description)->toContain('The charge is for the processing, placement, and care of the cremated remains into the urn.');
 
     Livewire::test('pages::admin.stores.show', ['store' => $store->id])
         ->assertSet('familyProvidedUrnPrice', '125.50')

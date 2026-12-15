@@ -217,7 +217,7 @@ class Store extends Model
                 'offered' => $this->offers_family_provided_urn,
                 'name' => 'Family Provided Urn',
                 'description' => $this->chargesForFamilyProvidedUrn()
-                    ? $urnDescription.' The charge is for the care, processing, and placement of the cremains into the urn.'
+                    ? $urnDescription.' The charge is for the processing, placement, and care of the cremated remains into the urn.'
                     : $urnDescription,
                 'price_cents' => $this->chargesForFamilyProvidedUrn() ? $this->family_provided_urn_price_cents : 0,
             ],
@@ -249,7 +249,7 @@ class Store extends Model
 
     /**
      * Whether the family provided urn is offered and carries a charge for the
-     * care, processing, and placement of the cremains into it.
+     * processing, placement, and care of the cremated remains into it.
      */
     public function chargesForFamilyProvidedUrn(): bool
     {

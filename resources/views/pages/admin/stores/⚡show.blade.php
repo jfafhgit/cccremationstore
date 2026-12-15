@@ -1072,7 +1072,7 @@ new class extends Component
                                     </div>
                                 @endif
                             </div>
-                            <flux:description>{{ __('Adds an option at the end of the cremation containers or urns, after every other option whatever the sort order, explaining that the family brings their own to the facility before cremation. The urn can instead show 6th, so it is seen without "Show more urns". Both are no charge unless you charge for the family provided urn, which covers the care, processing, and placement of the cremains into it.') }}</flux:description>
+                            <flux:description>{{ __('Adds an option at the end of the cremation containers or urns, after every other option whatever the sort order, explaining that the family brings their own to the facility before cremation. The urn can instead show 6th, so it is seen without "Show more urns". Both are no charge unless you charge for the family provided urn, which covers the processing, placement, and care of the cremated remains into it.') }}</flux:description>
                             <flux:error name="familyProvidedUrnPrice" />
                         </flux:field>
                         <flux:field>

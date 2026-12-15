@@ -1304,6 +1304,9 @@ new class extends Component
                 <div class="mt-8">
                     <flux:heading size="lg">{{ __('Cremation container') }}</flux:heading>
                     <div class="mb-3 space-y-1 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
+                        @if ($this->storeModel()->requires_container)
+                            <p>{{ __('A cremation container is required to continue.') }}</p>
+                        @endif
                         <p>{{ $this->storeModel()->requires_container ? __('Required by law for dignified care and handling.') : __('Optional — you can also decide later.') }}</p>
                         @if ($this->allowanceCents('container') > 0)
                             <p>{{ __('Your package includes a :amount allowance toward a cremation container.', ['amount' => \App\Models\Product::dollarsLabel($this->allowanceCents('container'))]) }}</p>
@@ -1357,9 +1360,9 @@ new class extends Component
                             <p>{{ __('Your package includes a :amount allowance toward an urn.', ['amount' => \App\Models\Product::dollarsLabel($this->allowanceCents('urn'))]) }}</p>
                         @endif
                         @if ($this->storeModel()->chargesForFamilyProvidedUrn())
-                            <p>{{ __('The price of our urns includes the care, processing, and placement of the cremains into the urn.') }}</p>
+                            <p>{{ __('The price of our urns includes the :amount processing, placement, and care of the cremated remains into the urn.', ['amount' => \App\Models\Product::dollarsLabel($this->storeModel()->family_provided_urn_price_cents)]) }}</p>
                         @endif
-                        <p>{{ __('Most urns are available to be engraved.') }}</p>
+                        <p>{{ __('Most urns are available to be engraved. Overnight shipping, engraving, and ornamentation are included.') }}</p>
                         <p>{{ __('Additional colors and styles are available that are not shown on our website.') }}</p>
                     </div>
                     <div x-data="{ urnsShown: {{ $this->initialUrnsShown() }}, urnsTotal: {{ $this->urns()->count() }} }">

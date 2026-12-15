@@ -196,6 +196,7 @@ test('a required container must be selected before continuing past the container
     $component = Livewire::test('storefront.checkout-wizard', ['context' => 'page']);
     $component->call('selectPackage', $this->package->id);
     $component->call('goToContainers');
+    $component->assertSee('A cremation container is required to continue.');
     $component->call('goToAddons');
 
     $component->assertHasErrors('container');
@@ -784,9 +785,9 @@ test('a charged family provided urn shows its price and the urn disclosure, and 
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSeeInOrder([
-            'The price of our urns includes the care, processing, and placement of the cremains into the urn.',
+            'The price of our urns includes the $125 processing, placement, and care of the cremated remains into the urn.',
             'Family Provided Urn',
-            'The charge is for the care, processing, and placement of the cremains into the urn.',
+            'The charge is for the processing, placement, and care of the cremated remains into the urn.',
             '$125',
         ])
         ->call('selectUrn', $familyUrn->id);
@@ -837,7 +838,7 @@ test('the urn disclosure is not shown when the family provided urn is free', fun
         ->call('selectPackage', $this->package->id)
         ->call('goToContainers')
         ->assertSee('Family Provided Urn')
-        ->assertSee('Most urns are available to be engraved.')
+        ->assertSee('Most urns are available to be engraved. Overnight shipping, engraving, and ornamentation are included.')
         ->assertSee('Additional colors and styles are available that are not shown on our website.')
         ->assertDontSee('The price of our urns includes');
 });
