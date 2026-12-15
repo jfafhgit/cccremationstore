@@ -481,6 +481,17 @@ new class extends Component
         return app(StoreDeleter::class)->archives($this->currentStore);
     }
 
+    /**
+     * The snippet a funeral home pastes into its own website to show this
+     * store inline (see public/embed.js). The script must load from the root
+     * domain, because embed.js finds the store's subdomain from its own URL.
+     */
+    public function embedCode(): string
+    {
+        return '<div data-tm-cremation-store="'.$this->currentStore->slug.'"></div>'."\n"
+            .'<script src="'.url('embed.js').'" async></script>';
+    }
+
     public function removeStore(StoreDeleter $deleter): void
     {
         $this->validate(
@@ -1148,6 +1159,36 @@ new class extends Component
         </div>
 
         <div class="space-y-6">
+            @unless ($currentStore->trashed())
+                <div class="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800">
+                    <flux:heading size="lg">{{ __('Store link') }}</flux:heading>
+
+                    <flux:field class="mt-4">
+                        <flux:label>{{ __('Storefront') }}</flux:label>
+                        <flux:input :value="route('storefront.start', ['store' => $currentStore->slug])" readonly copyable />
+                        <flux:description>{{ __('Link to the store from the funeral home\'s website, emails or social posts.') }}</flux:description>
+                    </flux:field>
+
+                    <div class="mt-4" x-data="{ copied: false }">
+                        <flux:field>
+                            <div class="flex items-center justify-between">
+                                <flux:label>{{ __('Embed code') }}</flux:label>
+                                <flux:button
+                                    size="xs"
+                                    variant="ghost"
+                                    icon="clipboard-document"
+                                    x-on:click="navigator.clipboard.writeText($root.querySelector('textarea').value); copied = true; setTimeout(() => copied = false, 2000)"
+                                >
+                                    <span x-text="copied ? @js(__('Copied')) : @js(__('Copy'))">{{ __('Copy') }}</span>
+                                </flux:button>
+                            </div>
+                            <flux:textarea rows="3" readonly resize="none" class="font-mono !text-xs">{{ $this->embedCode() }}</flux:textarea>
+                            <flux:description>{{ __('Paste this into a page on the funeral home\'s website to show the store right on that page.') }}</flux:description>
+                        </flux:field>
+                    </div>
+                </div>
+            @endunless
+
             <div class="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800">
                 <flux:heading size="lg">{{ __('Stripe Connect') }}</flux:heading>
 

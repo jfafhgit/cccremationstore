@@ -51,6 +51,15 @@ test('the store page shows a staff login link to copy', function () {
         ->assertSee(route('portal.login', ['store' => 'riverside']));
 });
 
+test('the store page shows the storefront link and embed code to copy', function () {
+    $store = Store::factory()->create(['slug' => 'riverside']);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->assertSee(route('storefront.start', ['store' => 'riverside']))
+        ->assertSee('<div data-tm-cremation-store="riverside"></div>')
+        ->assertSee('<script src="'.url('embed.js').'" async></script>');
+});
+
 test('an admin can edit a store and add a staff login', function () {
     $store = Store::factory()->create();
 
