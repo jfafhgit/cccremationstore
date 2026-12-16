@@ -1092,11 +1092,55 @@ new class extends Component
 
 {{-- A new step should start at its top: on our own page scroll back up to
      the top of the page (where the cart button is), and inside an embed let
-     the layout ask the host page to do so. --}}
+     the layout ask the host page to do so.
+
+     When Continue is turned back with an error, bring the first error into
+     view from the top of its section (data-error-scroll-target), so the
+     choices it's about sit on screen right below it. --}}
 <div
     class="mx-auto max-w-5xl px-4 py-10 sm:px-6"
-    x-data
-    x-init="$watch('$wire.step', () => {
+    x-data="{
+        scrollToFirstError() {
+            const error = [...$el.querySelectorAll('[data-flux-error]')]
+                .find((element) => element.textContent.trim() !== '' && element.offsetParent !== null);
+
+            if (! error) {
+                return;
+            }
+
+            const target = error.closest('[data-error-scroll-target], [data-flux-field]') ?? error;
+
+            if (window.self === window.top) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+                return;
+            }
+
+            const top = target.getBoundingClientRect().top + window.scrollY;
+
+            window.parent.postMessage({ type: 'tm-cremation-store:scroll-to', top: top }, '*');
+
+            if (document.documentElement.scrollHeight > window.innerHeight) {
+                window.scrollTo({ top: top - 16, behavior: 'smooth' });
+            }
+        },
+    }"
+    {{-- void: intercept() returns its unsubscribe function, which Alpine
+         would otherwise call straight away as the x-init result. --}}
+    x-init="void $wire.intercept(({ action, onFinish }) => {
+        if (! ['goToContainers', 'goToAddons', 'goToKeepsakes', 'submitDetails'].includes(action.name)) {
+            return;
+        }
+
+        const stepBefore = $wire.step;
+
+        onFinish(() => {
+            if ($wire.step === stepBefore) {
+                scrollToFirstError();
+            }
+        });
+    });
+    $watch('$wire.step', () => {
         if (window.self !== window.top) {
             window.dispatchEvent(new CustomEvent('tm-cremation-store:step-changed'));
         } else if ($el.getBoundingClientRect().top < 0) {
@@ -1178,7 +1222,8 @@ new class extends Component
             <flux:subheading class="mt-1">{{ __('This helps us show you appropriate options.') }}</flux:subheading>
 
             @if ($this->usesLocationPricing())
-                <div class="mt-6 grid gap-3 sm:grid-cols-2">
+                <div class="mt-6 grid scroll-mt-6 gap-3 sm:grid-cols-2" data-error-scroll-target>
+                    <flux:error name="location" :deep="false" class="mt-0 sm:col-span-2" />
                     <flux:field>
                         <flux:label>{{ __('State') }}</flux:label>
                         <flux:select wire:model.live="locationState">
@@ -1199,13 +1244,13 @@ new class extends Component
                             </flux:select>
                         </flux:field>
                     @endif
-                    <flux:error name="location" :deep="false" class="sm:col-span-2" />
                 </div>
             @endif
 
             @if ($this->hasLocation())
-                <div class="mt-8">
+                <div class="mt-8 scroll-mt-6" data-error-scroll-target>
                     <flux:heading size="lg">{{ $this->isALaCarte() ? __('Your base package') : __('Choose a package') }}</flux:heading>
+                    <flux:error name="package" :deep="false" class="mt-1" />
                     @if ($this->isALaCarte())
                         <p class="mt-1 text-sm text-zinc-500">{{ __('Every arrangement starts here. You can add anything else you need in the following steps.') }}</p>
                     @endif
@@ -1249,7 +1294,6 @@ new class extends Component
                             <p class="text-sm text-zinc-500">{{ __('No packages are available for this option yet. Please call us for assistance.') }}</p>
                         @endforelse
                     </div>
-                    <flux:error name="package" :deep="false" class="mt-2" />
                 </div>
 
                 <div class="mt-8 flex justify-end" x-ref="continue">
@@ -1301,8 +1345,9 @@ new class extends Component
             <flux:subheading class="mt-1">{{ __('Choose what fits — anything marked required must be selected before you continue.') }}</flux:subheading>
 
             @if ($this->containers()->isNotEmpty())
-                <div class="mt-8">
+                <div class="mt-8 scroll-mt-6" data-error-scroll-target>
                     <flux:heading size="lg">{{ __('Cremation container') }}</flux:heading>
+                    <flux:error name="container" :deep="false" class="mt-1 mb-2" />
                     <div class="mb-3 space-y-1 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
                         @if ($this->storeModel()->requires_container)
                             <p>{{ __('A cremation container is required to continue.') }}</p>
@@ -1345,13 +1390,13 @@ new class extends Component
                     @if ($containerId && ! $this->storeModel()->requires_container)
                         <button type="button" wire:click="clearContainer" class="mt-2 text-xs text-zinc-400 underline hover:text-red-600">{{ __('Clear selection') }}</button>
                     @endif
-                    <flux:error name="container" :deep="false" class="mt-2" />
                 </div>
             @endif
 
             @if ($this->urns()->isNotEmpty())
-                <div class="mt-8 scroll-mt-6" x-ref="urns">
+                <div class="mt-8 scroll-mt-6" x-ref="urns" data-error-scroll-target>
                     <flux:heading size="lg">{{ __('Urn') }}</flux:heading>
+                    <flux:error name="urn" :deep="false" class="mt-1 mb-2" />
                     <div class="mb-3 space-y-1 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
                         @if ($this->storeModel()->requires_urn)
                             <p>{{ __('An urn selection is required to continue.') }}</p>
@@ -1412,13 +1457,13 @@ new class extends Component
                     @if ($urnId && ! $this->storeModel()->requires_urn)
                         <button type="button" wire:click="clearUrn" class="mt-2 text-xs text-zinc-400 underline hover:text-red-600">{{ __('Clear selection') }}</button>
                     @endif
-                    <flux:error name="urn" :deep="false" class="mt-2" />
                 </div>
             @endif
 
             @if ($this->urnVaults()->isNotEmpty())
-                <div class="mt-8 scroll-mt-6" x-ref="urnVaults">
+                <div class="mt-8 scroll-mt-6" x-ref="urnVaults" data-error-scroll-target>
                     <flux:heading size="lg">{{ __('Urn vault') }}</flux:heading>
+                    <flux:error name="urn_vault" :deep="false" class="mt-1 mb-2" />
                     <div class="mb-3 space-y-1 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
                         <p>{{ $this->storeModel()->requires_urn_vault ? __('An urn vault selection is required to continue.') : __('Most cemeteries require a vault when an urn is buried.') }}</p>
                         <p><span class="font-semibold">{{ __('Laying a loved one to rest:') }}</span> {{ __('Our urn vaults give the urn lasting protection when cremated remains are buried. They meet the requirements of most cemeteries for in-ground burial.') }}</p>
@@ -1456,7 +1501,6 @@ new class extends Component
                     @if ($urnVaultId && ! $this->storeModel()->requires_urn_vault)
                         <button type="button" wire:click="clearUrnVault" class="mt-2 text-xs text-zinc-400 underline hover:text-red-600">{{ __('Clear selection') }}</button>
                     @endif
-                    <flux:error name="urn_vault" :deep="false" class="mt-2" />
                 </div>
             @endif
 
@@ -1505,8 +1549,8 @@ new class extends Component
                             @php($isSelected = $hasOptions ? $selectedOptionId !== null : ($qty > 0 || $includedQty > 0 || $product->is_required))
                             @php($canToggle = $this->canToggleExtra($product))
                             @php($needsAnswer = $errors->has("options.{$product->id}"))
-                            <div wire:key="extra-{{ $product->id }}" @class([
-                                'relative overflow-hidden rounded-xl transition',
+                            <div wire:key="extra-{{ $product->id }}" data-error-scroll-target @class([
+                                'relative scroll-mt-6 overflow-hidden rounded-xl transition',
                                 'border-2 border-brand-600 bg-brand-50 ring-2 ring-brand-600/30' => $isSelected,
                                 'border-2 border-red-500' => ! $isSelected && $needsAnswer,
                                 'border border-zinc-200 hover:border-brand-300' => ! $isSelected && ! $needsAnswer,
