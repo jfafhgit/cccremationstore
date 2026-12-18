@@ -172,6 +172,34 @@ class StripeConnectService
             throw new \RuntimeException('Switch the store back to test mode before it stops sharing its live Stripe account.');
         }
 
+        return $this->clearAccount($store, $account);
+    }
+
+    /**
+     * Unlink the store's Stripe account in this mode, even one that finished
+     * onboarding, so the next "Connect Stripe" starts a new one; e.g. after
+     * the platform moves to another Stripe account, which can't reach the
+     * accounts connected to the old one. Only forgets the link here, without
+     * asking Stripe, since Stripe may no longer let this platform reach it.
+     * A live store keeps its live account until it's switched back to test.
+     */
+    public function disconnectAccount(Store $store, StripeMode $mode): StoreStripeAccount
+    {
+        $account = $store->stripeAccountFor($mode);
+
+        if (! $account->stripe_account_id) {
+            throw new \RuntimeException('This store has no Stripe account connected in this mode.');
+        }
+
+        if ($mode === StripeMode::Live && $store->stripe_mode === StripeMode::Live) {
+            throw new \RuntimeException('Switch the store back to test mode before disconnecting its live Stripe account.');
+        }
+
+        return $this->clearAccount($store, $account);
+    }
+
+    private function clearAccount(Store $store, StoreStripeAccount $account): StoreStripeAccount
+    {
         $account->forceFill([
             'stripe_account_id' => null,
             'stripe_details_submitted' => false,

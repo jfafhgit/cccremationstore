@@ -131,6 +131,36 @@ test('an onboarded stripe account cannot be reset even if the store has not sync
         ->and($account->stripe_details_submitted)->toBeTrue();
 });
 
+test('an admin can disconnect an onboarded stripe account without reaching stripe', function () {
+    // The account belongs to another platform now, so Stripe would refuse.
+    $this->stripeAccount->account = null;
+    $account = StoreStripeAccount::factory()->create([
+        'stripe_account_id' => 'acct_test123',
+        'stripe_payment_method_domain' => 'riverside.example.com',
+    ]);
+
+    Livewire::test('pages::admin.stores.show', ['store' => $account->store_id])
+        ->assertSee('Disconnect Stripe')
+        ->call('disconnectStripeAccount', 'test')
+        ->assertDontSee('Disconnect Stripe');
+
+    $account->refresh();
+    expect($account->stripe_account_id)->toBeNull()
+        ->and($account->stripe_charges_enabled)->toBeFalse()
+        ->and($account->stripe_payment_method_domain)->toBeNull()
+        ->and($this->stripeAccount->keysUsed)->toBe([]);
+});
+
+test('a live store cannot disconnect its live stripe account until it switches back to test', function () {
+    $store = Store::factory()->stripeConnected(StripeMode::Live)->create();
+
+    Livewire::test('pages::admin.stores.show', ['store' => $store->id])
+        ->assertDontSeeHtml("disconnectStripeAccount('live')")
+        ->call('disconnectStripeAccount', 'live');
+
+    expect($store->fresh()->stripeAccountFor(StripeMode::Live)->isReady())->toBeTrue();
+});
+
 test('a new store starts in test mode', function () {
     expect(Store::factory()->create()->stripe_mode)->toBe(StripeMode::Test);
 });

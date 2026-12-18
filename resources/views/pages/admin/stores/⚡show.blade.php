@@ -732,6 +732,21 @@ new class extends Component
 
         Flux::toast(variant: 'success', text: __('This store no longer shares that Stripe account. Connect or share an account to take payments again.'));
     }
+
+    public function disconnectStripeAccount(StripeConnectService $stripeConnect, string $mode): void
+    {
+        $mode = StripeMode::from($mode);
+
+        try {
+            $stripeConnect->disconnectAccount($this->currentStore, $mode);
+        } catch (\RuntimeException $e) {
+            Flux::toast(variant: 'danger', text: __($e->getMessage()));
+
+            return;
+        }
+
+        Flux::toast(variant: 'success', text: __('Stripe account disconnected. Connect Stripe again to take payments in this mode.'));
+    }
 }; ?>
 
 <div>
@@ -1323,6 +1338,20 @@ new class extends Component
                             >
                                 {{ __('Start over') }}
                             </flux:button>
+                        @elseif ($stripeAccount->stripe_account_id && $sharingStores->isEmpty())
+                            @if ($mode === StripeMode::Live && ! $currentStore->isTestMode())
+                                <flux:text class="mt-3 text-xs">{{ __('To disconnect the live account, switch the store back to test mode first.') }}</flux:text>
+                            @else
+                                <flux:button
+                                    size="sm"
+                                    variant="ghost"
+                                    class="mt-2 w-full"
+                                    wire:click="disconnectStripeAccount('{{ $mode->value }}')"
+                                    wire:confirm="{{ __('Disconnect this Stripe account? This store won\'t be able to take payments in this mode until Stripe is connected again. Past orders and the funeral home\'s own Stripe account are not affected.') }}"
+                                >
+                                    {{ __('Disconnect Stripe') }}
+                                </flux:button>
+                            @endif
                         @endif
                     </div>
                 @endforeach
